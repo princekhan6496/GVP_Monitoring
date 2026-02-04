@@ -1,0 +1,1341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - GVP Monitoring</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #f5f5f5;
+        }
+
+        /* Header */
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        .header-left h1 {
+            font-size: 20px;
+            margin-bottom: 3px;
+        }
+
+        .header-left p {
+            font-size: 12px;
+            opacity: 0.9;
+        }
+
+        .header-right {
+            text-align: right;
+        }
+
+        .user-info {
+            font-size: 14px;
+            margin-bottom: 5px;
+        }
+
+        .btn-logout {
+            background: rgba(255,255,255,0.2);
+            border: 1px solid white;
+            color: white;
+            padding: 8px 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+
+        .btn-logout:hover {
+            background: rgba(255,255,255,0.3);
+        }
+
+        /* Navigation */
+        .nav-tabs {
+            background: white;
+            padding: 0 20px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            display: flex;
+            gap: 5px;
+            overflow-x: auto;
+        }
+
+        .nav-tab {
+            padding: 15px 20px;
+            cursor: pointer;
+            border-bottom: 3px solid transparent;
+            color: #666;
+            font-size: 14px;
+            font-weight: 500;
+            transition: all 0.3s;
+            white-space: nowrap;
+        }
+
+        .nav-tab:hover {
+            color: #667eea;
+            background: #f9f9ff;
+        }
+
+        .nav-tab.active {
+            color: #667eea;
+            border-bottom-color: #667eea;
+            background: #f9f9ff;
+        }
+
+        /* Content */
+        .content {
+            padding: 20px;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        /* Stats Grid */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        .stat-label {
+            color: #666;
+            font-size: 12px;
+            margin-bottom: 8px;
+        }
+
+        .stat-value {
+            font-size: 28px;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        /* Section Card */
+        .section-card {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .section-header h2 {
+            font-size: 18px;
+            color: #333;
+        }
+
+        .btn-primary {
+            background: #667eea;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .btn-primary:hover {
+            background: #5568d3;
+        }
+
+        .btn-secondary {
+            background: #6c757d;
+            color: white;
+            padding: 8px 15px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 13px;
+            margin-left: 10px;
+        }
+
+        .btn-danger {
+            background: #f44336;
+            color: white;
+            padding: 8px 15px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+
+        /* Table */
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+        }
+
+        .data-table th {
+            background: #f9f9f9;
+            padding: 12px;
+            text-align: left;
+            font-size: 13px;
+            color: #666;
+            border-bottom: 2px solid #e0e0e0;
+        }
+
+        .data-table td {
+            padding: 12px;
+            border-bottom: 1px solid #f0f0f0;
+            font-size: 13px;
+        }
+
+        .data-table tr:hover {
+            background: #f9f9ff;
+        }
+
+        .badge {
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .badge-success {
+            background: #e8f5e9;
+            color: #4caf50;
+        }
+
+        .badge-danger {
+            background: #ffebee;
+            color: #f44336;
+        }
+
+        .badge-warning {
+            background: #fff3e0;
+            color: #ff9800;
+        }
+
+        /* Forms */
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            color: #333;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .form-group input,
+        .form-group select,
+        .form-group textarea {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+
+        .form-group textarea {
+            resize: vertical;
+            min-height: 80px;
+        }
+
+        /* Modal */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal.show {
+            display: flex;
+        }
+
+        .modal-content {
+            background: white;
+            border-radius: 10px;
+            padding: 30px;
+            max-width: 600px;
+            width: 90%;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .modal-header h2 {
+            font-size: 20px;
+            color: #333;
+        }
+
+        .btn-close {
+            background: none;
+            border: none;
+            font-size: 24px;
+            cursor: pointer;
+            color: #999;
+        }
+
+        .modal-footer {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        /* Alert */
+        .alert {
+            padding: 12px;
+            border-radius: 5px;
+            margin-bottom: 15px;
+            font-size: 14px;
+        }
+
+        .alert-success {
+            background: #e8f5e9;
+            color: #2e7d32;
+        }
+
+        .alert-error {
+            background: #ffebee;
+            color: #c62828;
+        }
+
+        /* Loading */
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Action Buttons */
+        .action-btns {
+            display: flex;
+            gap: 5px;
+        }
+
+        .btn-action {
+            padding: 6px 12px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+
+        .btn-edit {
+            background: #2196f3;
+            color: white;
+        }
+
+        .btn-delete {
+            background: #f44336;
+            color: white;
+        }
+
+        .btn-reset {
+            background: #ff9800;
+            color: white;
+        }
+
+        /* Search Box */
+        .search-box {
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            width: 300px;
+            font-size: 14px;
+        }
+
+        /* Chart Container */
+        .chart-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+        }
+
+        .chart-card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        .chart-card h3 {
+            font-size: 16px;
+            color: #333;
+            margin-bottom: 15px;
+        }
+
+        /* Map */
+        #adminMap {
+            height: 400px;
+            border-radius: 8px;
+            margin-top: 15px;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .header {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 10px;
+            }
+
+            .stats-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .form-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .search-box {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Header -->
+    <div class="header">
+        <div class="header-left">
+            <h1>🗑️ GVP Monitoring System</h1>
+            <p>Administrator Dashboard</p>
+        </div>
+        <div class="header-right">
+            <div class="user-info">
+                <strong id="userName">Loading...</strong>
+            </div>
+            <button class="btn-logout" onclick="logout()">Logout</button>
+        </div>
+    </div>
+
+    <!-- Navigation -->
+    <div class="nav-tabs">
+        <div class="nav-tab active" onclick="switchTab('overview')">Overview</div>
+        <div class="nav-tab" onclick="switchTab('users')">Users</div>
+        <div class="nav-tab" onclick="switchTab('gvps')">GVPs</div>
+        <div class="nav-tab" onclick="switchTab('wards')">Wards</div>
+        <div class="nav-tab" onclick="switchTab('analytics')">Analytics</div>
+        <div class="nav-tab" onclick="switchTab('settings')">Settings</div>
+        <div class="nav-tab" onclick="switchTab('audit')">Audit Log</div>
+    </div>
+
+    <!-- Content -->
+    <div class="content">
+        <!-- Overview Tab -->
+        <div id="tab-overview" class="tab-content active">
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-label">Total GVPs</div>
+                    <div class="stat-value" id="statTotalGVPs">0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Total Workers</div>
+                    <div class="stat-value" id="statTotalWorkers">0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Total Wards</div>
+                    <div class="stat-value" id="statTotalWards">0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Overdue Count</div>
+                    <div class="stat-value" style="color: #f44336;" id="statOverdue">0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Completed This Week</div>
+                    <div class="stat-value" style="color: #4caf50;" id="statWeek">0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Images This Week</div>
+                    <div class="stat-value" style="color: #2196f3;" id="statImages">0</div>
+                </div>
+            </div>
+
+            <!-- Charts -->
+            <div class="chart-grid">
+                <div class="chart-card">
+                    <h3>Ward Summary</h3>
+                    <div id="wardSummaryChart">Loading...</div>
+                </div>
+                <div class="chart-card">
+                    <h3>Trend Distribution</h3>
+                    <div id="trendChart">Loading...</div>
+                </div>
+                <div class="chart-card">
+                    <h3>Top Workers</h3>
+                    <div id="topWorkersChart">Loading...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Users Tab -->
+        <div id="tab-users" class="tab-content">
+            <div class="section-card">
+                <div class="section-header">
+                    <h2>User Management</h2>
+                    <button class="btn-primary" onclick="openCreateUserModal()">+ Add New User</button>
+                </div>
+
+                <input type="text" class="search-box" placeholder="Search users..." onkeyup="filterUsers()" id="userSearch">
+
+                <div style="overflow-x: auto;">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Username</th>
+                                <th>Full Name</th>
+                                <th>Role</th>
+                                <th>Ward</th>
+                                <th>Phone</th>
+                                <th>Status</th>
+                                <th>Last Login</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="usersTableBody">
+                            <tr>
+                                <td colspan="8" class="loading">
+                                    <div class="spinner"></div>
+                                    <p>Loading users...</p>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- GVPs Tab -->
+        <div id="tab-gvps" class="tab-content">
+            <div class="section-card">
+                <div class="section-header">
+                    <h2>GVP Management</h2>
+                    <button class="btn-primary" onclick="openCreateGVPModal()">+ Add New GVP</button>
+                </div>
+
+                <input type="text" class="search-box" placeholder="Search GVPs..." onkeyup="filterGVPs()" id="gvpSearch">
+
+                <div style="overflow-x: auto;">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>GVP Code</th>
+                                <th>Location</th>
+                                <th>Ward</th>
+                                <th>Status</th>
+                                <th>Priority</th>
+                                <th>Assigned Worker</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="gvpsTableBody">
+                            <tr>
+                                <td colspan="7" class="loading">
+                                    <div class="spinner"></div>
+                                    <p>Loading GVPs...</p>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Wards Tab -->
+        <div id="tab-wards" class="tab-content">
+            <div class="section-card">
+                <div class="section-header">
+                    <h2>Ward Management</h2>
+                </div>
+
+                <div id="wardsListContainer">
+                    <div class="loading">
+                        <div class="spinner"></div>
+                        <p>Loading wards...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Analytics Tab -->
+        <div id="tab-analytics" class="tab-content">
+            <div class="section-card">
+                <h2 style="margin-bottom: 20px;">System Analytics</h2>
+                
+                <div class="chart-grid">
+                    <div class="chart-card">
+                        <h3>Compliance Report</h3>
+                        <div id="complianceReport">Loading...</div>
+                    </div>
+                    <div class="chart-card">
+                        <h3>Worker Performance</h3>
+                        <div id="workerPerformance">Loading...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Settings Tab -->
+        <div id="tab-settings" class="tab-content">
+            <div class="section-card">
+                <h2 style="margin-bottom: 20px;">System Settings</h2>
+                
+                <div id="settingsContainer">
+                    <div class="loading">
+                        <div class="spinner"></div>
+                        <p>Loading settings...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Audit Log Tab -->
+        <div id="tab-audit" class="tab-content">
+            <div class="section-card">
+                <div class="section-header">
+                    <h2>Audit Log</h2>
+                    <select id="auditActionFilter" onchange="loadAuditLog()">
+                        <option value="">All Actions</option>
+                        <option value="login_success">Login</option>
+                        <option value="upload_photo">Photo Upload</option>
+                        <option value="create_gvp">Create GVP</option>
+                        <option value="create_user">Create User</option>
+                    </select>
+                </div>
+
+                <div style="overflow-x: auto;">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Timestamp</th>
+                                <th>User</th>
+                                <th>Role</th>
+                                <th>Action</th>
+                                <th>IP Address</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="auditTableBody">
+                            <tr>
+                                <td colspan="6" class="loading">
+                                    <div class="spinner"></div>
+                                    <p>Loading audit logs...</p>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Create User Modal -->
+    <div id="createUserModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Create New User</h2>
+                <button class="btn-close" onclick="closeModal('createUserModal')">&times;</button>
+            </div>
+
+            <div id="userModalAlert"></div>
+
+            <form id="createUserForm" onsubmit="createUser(event)">
+                <div class="form-group">
+                    <label>Username *</label>
+                    <input type="text" name="username" required>
+                </div>
+
+                <div class="form-group">
+                    <label>Password *</label>
+                    <input type="password" name="password" required minlength="8">
+                </div>
+
+                <div class="form-group">
+                    <label>Full Name *</label>
+                    <input type="text" name="full_name" required>
+                </div>
+
+                <div class="form-group">
+                    <label>Role *</label>
+                    <select name="role" required>
+                        <option value="">Select Role</option>
+                        <option value="field_worker">Field Worker</option>
+                        <option value="officer">Officer</option>
+                        <option value="admin">Admin</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>Ward</label>
+                    <select name="ward_id" id="wardSelect">
+                        <option value="">Select Ward</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>Phone</label>
+                    <input type="tel" name="phone" pattern="[0-9]{10}">
+                </div>
+
+                <div class="form-group">
+                    <label>Email</label>
+                    <input type="email" name="email">
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn-secondary" onclick="closeModal('createUserModal')">Cancel</button>
+                    <button type="submit" class="btn-primary">Create User</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Create GVP Modal -->
+    <div id="createGVPModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Create New GVP</h2>
+                <button class="btn-close" onclick="closeModal('createGVPModal')">&times;</button>
+            </div>
+
+            <div id="gvpModalAlert"></div>
+
+            <form id="createGVPForm" onsubmit="createGVP(event)">
+                <div class="form-group">
+                    <label>GVP Code *</label>
+                    <input type="text" name="gvp_code" required placeholder="e.g., W12-GVP-001">
+                </div>
+
+                <div class="form-group">
+                    <label>Location Name *</label>
+                    <input type="text" name="location_name" required>
+                </div>
+
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>Latitude *</label>
+                        <input type="number" name="latitude" step="0.000001" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Longitude *</label>
+                        <input type="number" name="longitude" step="0.000001" required>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>Ward *</label>
+                    <select name="ward_id" id="gvpWardSelect" required>
+                        <option value="">Select Ward</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>Address</label>
+                    <textarea name="address"></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label>Landmark</label>
+                    <input type="text" name="landmark">
+                </div>
+
+                <div class="form-group">
+                    <label>GVP Type</label>
+                    <input type="text" name="gvp_type" placeholder="e.g., market area, road corner">
+                </div>
+
+                <div class="form-group">
+                    <label>Priority</label>
+                    <select name="priority">
+                        <option value="low">Low</option>
+                        <option value="medium" selected>Medium</option>
+                        <option value="high">High</option>
+                        <option value="critical">Critical</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>Assign Worker</label>
+                    <select name="assigned_worker_id" id="workerSelect">
+                        <option value="">Select Worker</option>
+                    </select>
+                </div>
+
+                <div id="adminMap"></div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn-secondary" onclick="closeModal('createGVPModal')">Cancel</button>
+                    <button type="submit" class="btn-primary">Create GVP</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // Configuration
+        const API_BASE_URL = 'http://localhost:5000/api';
+        let authToken = '';
+        let currentUser = null;
+        let allUsers = [];
+        let allGVPs = [];
+        let allWards = [];
+        let adminMap = null;
+        let mapMarker = null;
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            checkAuth();
+            loadDashboard();
+        });
+
+        // Check authentication
+        function checkAuth() {
+            authToken = localStorage.getItem('auth_token');
+            const userData = localStorage.getItem('user_data');
+
+            if (!authToken || !userData) {
+                window.location.href = 'login.html';
+                return;
+            }
+
+            currentUser = JSON.parse(userData);
+
+            if (currentUser.role !== 'admin') {
+                alert('Access denied. This page is for administrators only.');
+                window.location.href = 'login.html';
+                return;
+            }
+
+            document.getElementById('userName').textContent = currentUser.full_name;
+        }
+
+        // Load dashboard
+        async function loadDashboard() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/dashboard/admin`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+
+                if (!response.ok) throw new Error('Failed to load dashboard');
+
+                const data = await response.json();
+
+                if (data.success) {
+                    displayStats(data.data.system_stats);
+                    displayWardSummary(data.data.ward_summary);
+                    displayTrendDistribution(data.data.trend_distribution);
+                    displayTopWorkers(data.data.top_workers);
+                }
+
+                await loadUsers();
+                await loadGVPs();
+                await loadWards();
+            } catch (error) {
+                console.error('Dashboard error:', error);
+                alert('Failed to load dashboard');
+            }
+        }
+
+        // Display stats
+        function displayStats(stats) {
+            document.getElementById('statTotalGVPs').textContent = stats.total_gvps || 0;
+            document.getElementById('statTotalWorkers').textContent = stats.total_workers || 0;
+            document.getElementById('statTotalWards').textContent = stats.total_wards || 0;
+            document.getElementById('statOverdue').textContent = stats.overdue_count || 0;
+            document.getElementById('statWeek').textContent = stats.completed_this_week || 0;
+            document.getElementById('statImages').textContent = stats.images_uploaded_this_week || 0;
+        }
+
+        // Display ward summary
+        function displayWardSummary(wards) {
+            if (!wards || wards.length === 0) {
+                document.getElementById('wardSummaryChart').innerHTML = '<p>No ward data</p>';
+                return;
+            }
+
+            const html = wards.slice(0, 5).map(ward => `
+                <div style="margin-bottom: 10px; padding: 10px; background: #f9f9f9; border-radius: 5px;">
+                    <strong>${ward.ward_name}</strong><br>
+                    <small>Total: ${ward.total_gvps} | Clean: ${ward.clean_count} | Overdue: ${ward.overdue_count}</small>
+                </div>
+            `).join('');
+
+            document.getElementById('wardSummaryChart').innerHTML = html;
+        }
+
+        // Display trend distribution
+        function displayTrendDistribution(trends) {
+            if (!trends || trends.length === 0) {
+                document.getElementById('trendChart').innerHTML = '<p>No trend data</p>';
+                return;
+            }
+
+            const html = trends.map(trend => `
+                <div style="margin-bottom: 10px;">
+                    <span class="badge badge-${trend.trend_status === 'improving' ? 'success' : trend.trend_status === 'worsening' ? 'danger' : 'warning'}">
+                        ${trend.trend_status}
+                    </span>
+                    <strong style="margin-left: 10px;">${trend.count}</strong>
+                </div>
+            `).join('');
+
+            document.getElementById('trendChart').innerHTML = html;
+        }
+
+        // Display top workers
+        function displayTopWorkers(workers) {
+            if (!workers || workers.length === 0) {
+                document.getElementById('topWorkersChart').innerHTML = '<p>No worker data</p>';
+                return;
+            }
+
+            const html = workers.slice(0, 5).map((worker, index) => `
+                <div style="margin-bottom: 10px; padding: 10px; background: #f9f9f9; border-radius: 5px;">
+                    <strong>${index + 1}. ${worker.full_name}</strong><br>
+                    <small>Effectiveness: ${worker.avg_effectiveness ? worker.avg_effectiveness.toFixed(1) + '%' : 'N/A'}</small>
+                </div>
+            `).join('');
+
+            document.getElementById('topWorkersChart').innerHTML = html;
+        }
+
+        // Load users
+        async function loadUsers() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/users`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+
+                if (!response.ok) throw new Error('Failed to load users');
+
+                const data = await response.json();
+
+                if (data.success) {
+                    allUsers = data.data;
+                    displayUsersTable(allUsers);
+                    populateUserSelects();
+                }
+            } catch (error) {
+                console.error('Load users error:', error);
+            }
+        }
+
+        // Display users table
+        function displayUsersTable(users) {
+            const tbody = document.getElementById('usersTableBody');
+
+            if (!users || users.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" style="text-align: center;">No users found</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = users.map(user => `
+                <tr>
+                    <td>${user.username}</td>
+                    <td>${user.full_name}</td>
+                    <td><span class="badge badge-${user.role === 'admin' ? 'danger' : 'success'}">${user.role}</span></td>
+                    <td>${user.ward_name || 'N/A'}</td>
+                    <td>${user.phone || 'N/A'}</td>
+                    <td><span class="badge badge-${user.is_active ? 'success' : 'danger'}">${user.is_active ? 'Active' : 'Inactive'}</span></td>
+                    <td>${formatDateTime(user.last_login)}</td>
+                    <td class="action-btns">
+                        <button class="btn-action btn-reset" onclick="resetPassword('${user.id}')">Reset Password</button>
+                        ${!user.is_active ? `<button class="btn-action btn-edit" onclick="activateUser('${user.id}')">Activate</button>` : ''}
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // Filter users
+        function filterUsers() {
+            const search = document.getElementById('userSearch').value.toLowerCase();
+            const filtered = allUsers.filter(user => 
+                user.username.toLowerCase().includes(search) ||
+                user.full_name.toLowerCase().includes(search) ||
+                user.role.toLowerCase().includes(search)
+            );
+            displayUsersTable(filtered);
+        }
+
+        // Load GVPs
+        async function loadGVPs() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/gvp`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+
+                if (!response.ok) throw new Error('Failed to load GVPs');
+
+                const data = await response.json();
+
+                if (data.success) {
+                    allGVPs = data.data;
+                    displayGVPsTable(allGVPs);
+                }
+            } catch (error) {
+                console.error('Load GVPs error:', error);
+            }
+        }
+
+        // Display GVPs table
+        function displayGVPsTable(gvps) {
+            const tbody = document.getElementById('gvpsTableBody');
+
+            if (!gvps || gvps.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align: center;">No GVPs found</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = gvps.map(gvp => `
+                <tr>
+                    <td><strong>${gvp.gvp_code}</strong></td>
+                    <td>${gvp.location_name}</td>
+                    <td>${gvp.ward_name || 'N/A'}</td>
+                    <td><span class="badge badge-${gvp.status === 'clean' ? 'success' : gvp.status === 'overdue' ? 'danger' : 'warning'}">${gvp.status}</span></td>
+                    <td><span class="badge badge-${gvp.priority === 'critical' || gvp.priority === 'high' ? 'danger' : 'success'}">${gvp.priority}</span></td>
+                    <td>${gvp.worker_name || 'Unassigned'}</td>
+                    <td class="action-btns">
+                        <button class="btn-action btn-edit" onclick="editGVP('${gvp.id}')">Edit</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // Filter GVPs
+        function filterGVPs() {
+            const search = document.getElementById('gvpSearch').value.toLowerCase();
+            const filtered = allGVPs.filter(gvp => 
+                gvp.gvp_code.toLowerCase().includes(search) ||
+                gvp.location_name.toLowerCase().includes(search)
+            );
+            displayGVPsTable(filtered);
+        }
+
+        // Load wards
+        async function loadWards() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/wards`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+
+                if (!response.ok) throw new Error('Failed to load wards');
+
+                const data = await response.json();
+
+                if (data.success) {
+                    allWards = data.data;
+                    displayWardsList(allWards);
+                    populateWardSelects();
+                }
+            } catch (error) {
+                console.error('Load wards error:', error);
+            }
+        }
+
+        // Display wards list
+        function displayWardsList(wards) {
+            const container = document.getElementById('wardsListContainer');
+
+            if (!wards || wards.length === 0) {
+                container.innerHTML = '<p>No wards found</p>';
+                return;
+            }
+
+            container.innerHTML = wards.map(ward => `
+                <div style="background: #f9f9f9; padding: 15px; margin-bottom: 10px; border-radius: 5px;">
+                    <h3 style="margin-bottom: 10px;">${ward.ward_name} (${ward.zone_name})</h3>
+                    <p>Total GVPs: <strong>${ward.total_gvps || 0}</strong></p>
+                    <p>Officer: ${ward.officer_name || 'Not Assigned'}</p>
+                </div>
+            `).join('');
+        }
+
+        // Populate selects
+        function populateWardSelects() {
+            const selects = document.querySelectorAll('#wardSelect, #gvpWardSelect');
+            selects.forEach(select => {
+                select.innerHTML = '<option value="">Select Ward</option>' + 
+                    allWards.map(ward => `<option value="${ward.id}">${ward.ward_name}</option>`).join('');
+            });
+        }
+
+        function populateUserSelects() {
+            const workers = allUsers.filter(u => u.role === 'field_worker' && u.is_active);
+            document.getElementById('workerSelect').innerHTML = 
+                '<option value="">Select Worker</option>' + 
+                workers.map(w => `<option value="${w.id}">${w.full_name}</option>`).join('');
+        }
+
+        // Load audit log
+        async function loadAuditLog() {
+            try {
+                const action = document.getElementById('auditActionFilter').value;
+                const url = action ? `${API_BASE_URL}/audit?action=${action}&limit=100` : `${API_BASE_URL}/audit?limit=100`;
+
+                const response = await fetch(url, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+
+                if (!response.ok) throw new Error('Failed to load audit log');
+
+                const data = await response.json();
+
+                if (data.success) {
+                    displayAuditLog(data.data);
+                }
+            } catch (error) {
+                console.error('Audit log error:', error);
+            }
+        }
+
+        // Display audit log
+        function displayAuditLog(logs) {
+            const tbody = document.getElementById('auditTableBody');
+
+            if (!logs || logs.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center;">No audit logs</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = logs.map(log => `
+                <tr>
+                    <td>${formatDateTime(log.timestamp)}</td>
+                    <td>${log.username || 'System'}</td>
+                    <td>${log.role || 'N/A'}</td>
+                    <td>${log.action}</td>
+                    <td>${log.ip_address || 'N/A'}</td>
+                    <td><span class="badge badge-success">${log.response_status || 'success'}</span></td>
+                </tr>
+            `).join('');
+        }
+
+        // Modal functions
+        function openCreateUserModal() {
+            document.getElementById('createUserModal').classList.add('show');
+            document.getElementById('createUserForm').reset();
+            document.getElementById('userModalAlert').innerHTML = '';
+        }
+
+        function openCreateGVPModal() {
+            document.getElementById('createGVPModal').classList.add('show');
+            document.getElementById('createGVPForm').reset();
+            document.getElementById('gvpModalAlert').innerHTML = '';
+            
+            if (!adminMap) {
+                setTimeout(() => {
+                    adminMap = L.map('adminMap').setView([18.5204, 73.8567], 13);
+                    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(adminMap);
+                    
+                    adminMap.on('click', function(e) {
+                        if (mapMarker) adminMap.removeLayer(mapMarker);
+                        mapMarker = L.marker(e.latlng).addTo(adminMap);
+                        document.querySelector('[name="latitude"]').value = e.latlng.lat.toFixed(6);
+                        document.querySelector('[name="longitude"]').value = e.latlng.lng.toFixed(6);
+                    });
+                }, 100);
+            }
+        }
+
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('show');
+        }
+
+        // Create user
+        async function createUser(e) {
+            e.preventDefault();
+            
+            const formData = new FormData(e.target);
+            const userData = Object.fromEntries(formData.entries());
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/users`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${authToken}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(userData)
+                });
+
+                const data = await response.json();
+
+                if (response.ok && data.success) {
+                    document.getElementById('userModalAlert').innerHTML = 
+                        '<div class="alert alert-success">User created successfully!</div>';
+                    setTimeout(() => {
+                        closeModal('createUserModal');
+                        loadUsers();
+                    }, 1500);
+                } else {
+                    document.getElementById('userModalAlert').innerHTML = 
+                        `<div class="alert alert-error">${data.error || 'Failed to create user'}</div>`;
+                }
+            } catch (error) {
+                console.error('Create user error:', error);
+                document.getElementById('userModalAlert').innerHTML = 
+                    '<div class="alert alert-error">Failed to create user</div>';
+            }
+        }
+
+        // Create GVP
+        async function createGVP(e) {
+            e.preventDefault();
+            
+            const formData = new FormData(e.target);
+            const gvpData = Object.fromEntries(formData.entries());
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/gvp`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${authToken}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(gvpData)
+                });
+
+                const data = await response.json();
+
+                if (response.ok && data.success) {
+                    document.getElementById('gvpModalAlert').innerHTML = 
+                        '<div class="alert alert-success">GVP created successfully!</div>';
+                    setTimeout(() => {
+                        closeModal('createGVPModal');
+                        loadGVPs();
+                    }, 1500);
+                } else {
+                    document.getElementById('gvpModalAlert').innerHTML = 
+                        `<div class="alert alert-error">${data.error || 'Failed to create GVP'}</div>`;
+                }
+            } catch (error) {
+                console.error('Create GVP error:', error);
+                document.getElementById('gvpModalAlert').innerHTML = 
+                    '<div class="alert alert-error">Failed to create GVP</div>';
+            }
+        }
+
+        // Reset password
+        async function resetPassword(userId) {
+            const newPassword = prompt('Enter new password (minimum 8 characters):');
+            if (!newPassword || newPassword.length < 8) {
+                alert('Password must be at least 8 characters');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/users/${userId}/reset-password`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${authToken}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ new_password: newPassword })
+                });
+
+                const data = await response.json();
+
+                if (response.ok && data.success) {
+                    alert('Password reset successfully!');
+                } else {
+                    alert(data.error || 'Failed to reset password');
+                }
+            } catch (error) {
+                console.error('Reset password error:', error);
+                alert('Failed to reset password');
+            }
+        }
+
+        // Switch tabs
+        function switchTab(tabName) {
+            document.querySelectorAll('.nav-tab').forEach(tab => tab.classList.remove('active'));
+            event.target.classList.add('active');
+
+            document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+            document.getElementById(`tab-${tabName}`).classList.add('active');
+
+            if (tabName === 'audit') {
+                loadAuditLog();
+            }
+        }
+
+        // Logout
+        function logout() {
+            if (confirm('Are you sure you want to logout?')) {
+                localStorage.removeItem('auth_token');
+                localStorage.removeItem('user_data');
+                window.location.href = 'login.html';
+            }
+        }
+
+        // Format date time
+        function formatDateTime(dateString) {
+            if (!dateString) return 'Never';
+            const date = new Date(dateString);
+            return date.toLocaleString('en-IN');
+        }
+    </script>
+</body>
+</html>

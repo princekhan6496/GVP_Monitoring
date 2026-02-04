@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Worker Dashboard - GVP Monitoring</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #f5f5f5;
+        }
+
+        /* Header */
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        .header-left h1 {
+            font-size: 20px;
+            margin-bottom: 3px;
+        }
+
+        .header-left p {
+            font-size: 12px;
+            opacity: 0.9;
+        }
+
+        .header-right {
+            text-align: right;
+        }
+
+        .user-info {
+            font-size: 14px;
+            margin-bottom: 5px;
+        }
+
+        .btn-logout {
+            background: rgba(255,255,255,0.2);
+            border: 1px solid white;
+            color: white;
+            padding: 8px 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+
+        .btn-logout:hover {
+            background: rgba(255,255,255,0.3);
+        }
+
+        /* Stats Cards */
+        .stats-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            padding: 20px;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        .stat-label {
+            color: #666;
+            font-size: 13px;
+            margin-bottom: 8px;
+        }
+
+        .stat-value {
+            font-size: 28px;
+            font-weight: bold;
+            color: #333;
+        }
+
+        .stat-assigned { color: #667eea; }
+        .stat-cleaned { color: #4caf50; }
+        .stat-overdue { color: #f44336; }
+
+        /* GVP List */
+        .gvp-container {
+            padding: 20px;
+        }
+
+        .gvp-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        .gvp-header h2 {
+            font-size: 18px;
+            color: #333;
+        }
+
+        .filter-buttons {
+            display: flex;
+            gap: 10px;
+        }
+
+        .filter-btn {
+            padding: 8px 15px;
+            border: 1px solid #ddd;
+            background: white;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+
+        .filter-btn.active {
+            background: #667eea;
+            color: white;
+            border-color: #667eea;
+        }
+
+        .gvp-list {
+            display: grid;
+            gap: 15px;
+        }
+
+        .gvp-card {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            transition: transform 0.2s;
+        }
+
+        .gvp-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+
+        .gvp-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: start;
+            margin-bottom: 15px;
+        }
+
+        .gvp-code {
+            font-size: 16px;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .gvp-location {
+            font-size: 14px;
+            color: #666;
+            margin-top: 5px;
+        }
+
+        .status-badge {
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .status-clean {
+            background: #e8f5e9;
+            color: #4caf50;
+        }
+
+        .status-pending {
+            background: #fff3e0;
+            color: #ff9800;
+        }
+
+        .status-overdue {
+            background: #ffebee;
+            color: #f44336;
+        }
+
+        .priority-badge {
+            padding: 4px 10px;
+            border-radius: 15px;
+            font-size: 11px;
+            margin-left: 8px;
+        }
+
+        .priority-high {
+            background: #ffebee;
+            color: #f44336;
+        }
+
+        .priority-critical {
+            background: #ffebee;
+            color: #d32f2f;
+            font-weight: bold;
+        }
+
+        .gvp-details {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin-bottom: 15px;
+            font-size: 13px;
+        }
+
+        .detail-item {
+            color: #666;
+        }
+
+        .detail-item strong {
+            color: #333;
+        }
+
+        .photo-status {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 15px;
+        }
+
+        .photo-item {
+            flex: 1;
+            text-align: center;
+            padding: 10px;
+            background: #f9f9f9;
+            border-radius: 5px;
+        }
+
+        .photo-item.has-photo {
+            background: #e8f5e9;
+        }
+
+        .photo-label {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 5px;
+        }
+
+        .photo-icon {
+            font-size: 24px;
+        }
+
+        .gvp-actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn-upload {
+            flex: 1;
+            padding: 10px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: transform 0.2s;
+        }
+
+        .btn-upload:hover {
+            transform: translateY(-1px);
+        }
+
+        .btn-before {
+            background: #2196f3;
+            color: white;
+        }
+
+        .btn-after {
+            background: #4caf50;
+            color: white;
+        }
+
+        .btn-disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        /* Modal */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal.show {
+            display: flex;
+        }
+
+        .modal-content {
+            background: white;
+            border-radius: 10px;
+            padding: 30px;
+            max-width: 500px;
+            width: 90%;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .modal-header h2 {
+            font-size: 20px;
+            color: #333;
+        }
+
+        .btn-close {
+            background: none;
+            border: none;
+            font-size: 24px;
+            cursor: pointer;
+            color: #999;
+        }
+
+        .upload-area {
+            border: 2px dashed #ddd;
+            border-radius: 10px;
+            padding: 40px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .upload-area:hover {
+            border-color: #667eea;
+            background: #f9f9ff;
+        }
+
+        .upload-area.drag-over {
+            border-color: #667eea;
+            background: #f0f0ff;
+        }
+
+        .upload-icon {
+            font-size: 48px;
+            margin-bottom: 15px;
+        }
+
+        .upload-text {
+            font-size: 16px;
+            color: #666;
+            margin-bottom: 10px;
+        }
+
+        .upload-hint {
+            font-size: 13px;
+            color: #999;
+        }
+
+        .image-preview {
+            margin-top: 20px;
+            text-align: center;
+        }
+
+        .preview-img {
+            max-width: 100%;
+            max-height: 300px;
+            border-radius: 5px;
+            margin-bottom: 15px;
+        }
+
+        .btn-submit {
+            width: 100%;
+            padding: 12px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 5px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .btn-submit:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        .alert {
+            padding: 12px;
+            border-radius: 5px;
+            margin-bottom: 15px;
+            font-size: 14px;
+        }
+
+        .alert-error {
+            background: #ffebee;
+            color: #c62828;
+        }
+
+        .alert-success {
+            background: #e8f5e9;
+            color: #2e7d32;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+        }
+
+        .spinner-large {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .header {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 10px;
+            }
+
+            .stats-container {
+                grid-template-columns: 1fr;
+            }
+
+            .gvp-details {
+                grid-template-columns: 1fr;
+            }
+
+            .filter-buttons {
+                flex-wrap: wrap;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Header -->
+    <div class="header">
+        <div class="header-left">
+            <h1>🗑️ GVP Monitoring System</h1>
+            <p>Field Worker Dashboard</p>
+        </div>
+        <div class="header-right">
+            <div class="user-info">
+                <strong id="userName">Loading...</strong>
+            </div>
+            <button class="btn-logout" onclick="logout()">Logout</button>
+        </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-container">
+        <div class="stat-card">
+            <div class="stat-label">Total Assigned</div>
+            <div class="stat-value stat-assigned" id="statAssigned">0</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Cleaned</div>
+            <div class="stat-value stat-cleaned" id="statCleaned">0</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Overdue</div>
+            <div class="stat-value stat-overdue" id="statOverdue">0</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">This Week</div>
+            <div class="stat-value" id="statThisWeek">0</div>
+        </div>
+    </div>
+
+    <!-- GVP List -->
+    <div class="gvp-container">
+        <div class="gvp-header">
+            <h2>My Assigned GVPs</h2>
+            <div class="filter-buttons">
+                <button class="filter-btn active" onclick="filterGVPs('all')">All</button>
+                <button class="filter-btn" onclick="filterGVPs('pending')">Pending</button>
+                <button class="filter-btn" onclick="filterGVPs('overdue')">Overdue</button>
+            </div>
+        </div>
+
+        <div id="gvpList" class="gvp-list">
+            <div class="loading">
+                <div class="spinner-large"></div>
+                <p>Loading your assigned GVPs...</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Upload Modal -->
+    <div id="uploadModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="modalTitle">Upload Photo</h2>
+                <button class="btn-close" onclick="closeModal()">&times;</button>
+            </div>
+
+            <div id="uploadAlert"></div>
+
+            <input type="file" id="fileInput" accept="image/jpeg,image/jpg,image/png" style="display: none;">
+            
+            <div id="uploadArea" class="upload-area" onclick="document.getElementById('fileInput').click()">
+                <div class="upload-icon">📷</div>
+                <div class="upload-text">Click to capture or select photo</div>
+                <div class="upload-hint">JPG, PNG (Max 5MB)</div>
+            </div>
+
+            <div id="imagePreview" class="image-preview" style="display: none;">
+                <img id="previewImg" class="preview-img" src="" alt="Preview">
+                <button class="btn-submit" id="btnSubmit" onclick="submitPhoto()">
+                    Upload Photo
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // Configuration
+        const API_BASE_URL = 'http://localhost:5000/api';
+        let authToken = '';
+        let currentUser = null;
+        let gvpData = [];
+        let currentFilter = 'all';
+        let uploadContext = null; // {gvpId, cycleId, imageType}
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            checkAuth();
+            loadDashboard();
+            setupFileInput();
+        });
+
+        // Check authentication
+        function checkAuth() {
+            authToken = localStorage.getItem('auth_token');
+            const userData = localStorage.getItem('user_data');
+
+            if (!authToken || !userData) {
+                window.location.href = 'login.html';
+                return;
+            }
+
+            currentUser = JSON.parse(userData);
+
+            if (currentUser.role !== 'field_worker') {
+                alert('Access denied. This page is for field workers only.');
+                window.location.href = 'login.html';
+                return;
+            }
+
+            document.getElementById('userName').textContent = currentUser.full_name;
+        }
+
+        // Load dashboard data
+        async function loadDashboard() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/dashboard/worker`, {
+                    headers: {
+                        'Authorization': `Bearer ${authToken}`
+                    }
+                });
+
+                if (!response.ok) {
+                    throw new Error('Failed to load dashboard');
+                }
+
+                const data = await response.json();
+
+                if (data.success) {
+                    displayStats(data.data.stats);
+                    gvpData = data.data.assigned_gvps;
+                    displayGVPs(gvpData);
+                }
+            } catch (error) {
+                console.error('Dashboard load error:', error);
+                showAlert('Failed to load dashboard data', 'error');
+            }
+        }
+
+        // Display stats
+        function displayStats(stats) {
+            document.getElementById('statAssigned').textContent = stats.total_assigned || 0;
+            document.getElementById('statCleaned').textContent = stats.cleaned || 0;
+            document.getElementById('statOverdue').textContent = stats.overdue || 0;
+            document.getElementById('statThisWeek').textContent = stats.completed_this_week || 0;
+        }
+
+        // Display GVPs
+        function displayGVPs(gvps) {
+            const container = document.getElementById('gvpList');
+            
+            if (gvps.length === 0) {
+                container.innerHTML = `
+                    <div class="loading">
+                        <p>No GVPs assigned yet.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = gvps.map(gvp => `
+                <div class="gvp-card">
+                    <div class="gvp-card-header">
+                        <div>
+                            <div class="gvp-code">
+                                ${gvp.gvp_code}
+                                ${gvp.priority === 'high' ? '<span class="priority-badge priority-high">High Priority</span>' : ''}
+                                ${gvp.priority === 'critical' ? '<span class="priority-badge priority-critical">CRITICAL</span>' : ''}
+                            </div>
+                            <div class="gvp-location">📍 ${gvp.location_name}</div>
+                        </div>
+                        <span class="status-badge status-${gvp.status}">
+                            ${gvp.status.toUpperCase()}
+                        </span>
+                    </div>
+
+                    <div class="gvp-details">
+                        <div class="detail-item">
+                            <strong>Ward:</strong> ${gvp.ward_name || 'N/A'}
+                        </div>
+                        <div class="detail-item">
+                            <strong>Cycle:</strong> ${gvp.cycle_number || 'N/A'}
+                        </div>
+                        <div class="detail-item">
+                            <strong>Due Date:</strong> ${formatDate(gvp.expected_completion_date)}
+                        </div>
+                        <div class="detail-item">
+                            <strong>Status:</strong> ${gvp.cycle_status || 'Pending'}
+                        </div>
+                    </div>
+
+                    <div class="photo-status">
+                        <div class="photo-item ${gvp.before_photo_id ? 'has-photo' : ''}">
+                            <div class="photo-label">Before Photo</div>
+                            <div class="photo-icon">${gvp.before_photo_id ? '✅' : '📷'}</div>
+                        </div>
+                        <div class="photo-item ${gvp.after_photo_id ? 'has-photo' : ''}">
+                            <div class="photo-label">After Photo</div>
+                            <div class="photo-icon">${gvp.after_photo_id ? '✅' : '📷'}</div>
+                        </div>
+                    </div>
+
+                    <div class="gvp-actions">
+                        <button 
+                            class="btn-upload btn-before ${gvp.before_photo_id ? 'btn-disabled' : ''}"
+                            onclick="openUploadModal('${gvp.id}', '${gvp.id}', 'before')"
+                            ${gvp.before_photo_id ? 'disabled' : ''}
+                        >
+                            ${gvp.before_photo_id ? '✓ Before Done' : 'Upload Before'}
+                        </button>
+                        <button 
+                            class="btn-upload btn-after ${!gvp.before_photo_id || gvp.after_photo_id ? 'btn-disabled' : ''}"
+                            onclick="openUploadModal('${gvp.id}', '${gvp.id}', 'after')"
+                            ${!gvp.before_photo_id || gvp.after_photo_id ? 'disabled' : ''}
+                        >
+                            ${gvp.after_photo_id ? '✓ After Done' : 'Upload After'}
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Filter GVPs
+        function filterGVPs(filter) {
+            currentFilter = filter;
+            
+            // Update button states
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            event.target.classList.add('active');
+
+            let filtered = gvpData;
+            if (filter !== 'all') {
+                filtered = gvpData.filter(gvp => gvp.status === filter);
+            }
+
+            displayGVPs(filtered);
+        }
+
+        // Open upload modal
+        function openUploadModal(gvpId, cycleId, imageType) {
+            uploadContext = { gvpId, cycleId, imageType };
+            document.getElementById('modalTitle').textContent = 
+                `Upload ${imageType.charAt(0).toUpperCase() + imageType.slice(1)} Photo`;
+            document.getElementById('uploadModal').classList.add('show');
+            resetUploadForm();
+        }
+
+        // Close modal
+        function closeModal() {
+            document.getElementById('uploadModal').classList.remove('show');
+            resetUploadForm();
+        }
+
+        // Setup file input
+        function setupFileInput() {
+            const fileInput = document.getElementById('fileInput');
+            const uploadArea = document.getElementById('uploadArea');
+
+            fileInput.addEventListener('change', handleFileSelect);
+
+            // Drag and drop
+            uploadArea.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                uploadArea.classList.add('drag-over');
+            });
+
+            uploadArea.addEventListener('dragleave', () => {
+                uploadArea.classList.remove('drag-over');
+            });
+
+            uploadArea.addEventListener('drop', (e) => {
+                e.preventDefault();
+                uploadArea.classList.remove('drag-over');
+                
+                const files = e.dataTransfer.files;
+                if (files.length > 0) {
+                    handleFile(files[0]);
+                }
+            });
+        }
+
+        // Handle file selection
+        function handleFileSelect(e) {
+            const file = e.target.files[0];
+            if (file) {
+                handleFile(file);
+            }
+        }
+
+        // Handle file
+        function handleFile(file) {
+            // Validate file type
+            const validTypes = ['image/jpeg', 'image/jpg', 'image/png'];
+            if (!validTypes.includes(file.type)) {
+                showUploadAlert('Please select a JPG or PNG image', 'error');
+                return;
+            }
+
+            // Validate file size (5MB)
+            if (file.size > 5 * 1024 * 1024) {
+                showUploadAlert('File size must be less than 5MB', 'error');
+                return;
+            }
+
+            // Show preview
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                document.getElementById('previewImg').src = e.target.result;
+                document.getElementById('uploadArea').style.display = 'none';
+                document.getElementById('imagePreview').style.display = 'block';
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // Submit photo
+        async function submitPhoto() {
+            const fileInput = document.getElementById('fileInput');
+            const file = fileInput.files[0];
+
+            if (!file) {
+                showUploadAlert('Please select a file', 'error');
+                return;
+            }
+
+            const btnSubmit = document.getElementById('btnSubmit');
+            btnSubmit.disabled = true;
+            btnSubmit.textContent = 'Uploading...';
+
+            try {
+                const formData = new FormData();
+                formData.append('photo', file);
+                formData.append('gvp_id', uploadContext.gvpId);
+                formData.append('cycle_id', uploadContext.cycleId);
+                formData.append('image_type', uploadContext.imageType);
+
+                // Try to get GPS location
+                if (navigator.geolocation) {
+                    const position = await new Promise((resolve, reject) => {
+                        navigator.geolocation.getCurrentPosition(resolve, reject);
+                    }).catch(() => null);
+
+                    if (position) {
+                        formData.append('gps_latitude', position.coords.latitude);
+                        formData.append('gps_longitude', position.coords.longitude);
+                    }
+                }
+
+                const response = await fetch(`${API_BASE_URL}/images/upload`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${authToken}`
+                    },
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (response.ok && data.success) {
+                    showUploadAlert('Photo uploaded successfully!', 'success');
+                    setTimeout(() => {
+                        closeModal();
+                        loadDashboard(); // Reload data
+                    }, 1500);
+                } else {
+                    showUploadAlert(data.error || 'Upload failed', 'error');
+                    btnSubmit.disabled = false;
+                    btnSubmit.textContent = 'Upload Photo';
+                }
+            } catch (error) {
+                console.error('Upload error:', error);
+                showUploadAlert('Upload failed. Please try again.', 'error');
+                btnSubmit.disabled = false;
+                btnSubmit.textContent = 'Upload Photo';
+            }
+        }
+
+        // Reset upload form
+        function resetUploadForm() {
+            document.getElementById('fileInput').value = '';
+            document.getElementById('uploadArea').style.display = 'block';
+            document.getElementById('imagePreview').style.display = 'none';
+            document.getElementById('uploadAlert').innerHTML = '';
+        }
+
+        // Show upload alert
+        function showUploadAlert(message, type) {
+            const alertDiv = document.getElementById('uploadAlert');
+            alertDiv.innerHTML = `
+                <div class="alert alert-${type}">${message}</div>
+            `;
+        }
+
+        // Logout
+        function logout() {
+            if (confirm('Are you sure you want to logout?')) {
+                localStorage.removeItem('auth_token');
+                localStorage.removeItem('user_data');
+                window.location.href = 'login.html';
+            }
+        }
+
+        // Format date
+        function formatDate(dateString) {
+            if (!dateString) return 'N/A';
+            const date = new Date(dateString);
+            return date.toLocaleDateString('en-IN');
+        }
+    </script>
+</body>
+</html>
