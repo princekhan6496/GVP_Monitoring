@@ -2,7 +2,11 @@
 
 ## 📋 System Overview
 
+<<<<<<< HEAD
 This is a government-only web-based monitoring system for tracking Garbage Vulnerable Points (GVPs). The system features.:
+=======
+This is a government-only web-based monitoring system for tracking Garbage Vulnerable Points (GVPs). The system features:
+>>>>>>> 26cee276abe4358bf9891aa95e5dc58188155143
 
 - **Role-based access** (Field Worker, Officer, Admin)
 - **Photo-based verification** (Before/After cleaning)

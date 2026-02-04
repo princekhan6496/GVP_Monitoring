@@ -7,7 +7,7 @@ A complete, production-ready government web portal for monitoring and managing G
 **Built For**: City Municipal Corporations  
 **Deployment**: NIC Cloud / State Data Centre / Azure Government  
 **Security**: Government-grade with complete audit logging  
-**Cost**: Low-cost, no paid APIs or external dependencies
+**Cost**: Low-cost, no paid APIs or external dependencie
 
 ---
 
