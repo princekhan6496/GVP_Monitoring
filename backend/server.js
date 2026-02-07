@@ -1,8 +1,3 @@
-// =====================================================
-// GVP MONITORING SYSTEM - BACKEND SERVER
-// =====================================================
-require('dotenv').config()
-
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -12,28 +7,27 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const multer = require('multer');
 const path = require('path');
-const fs = require('fs').promises;
+const fs = require('fs/promises');
+
 const crypto = require('crypto');
+require('dotenv').config();
 
 const app = express();
-const PORT = process.env.PORT || 5000;
-
+const PORT = process.env.PORT || 3000;
 
 // =====================================================
 // DATABASE CONNECTION
 // =====================================================
-require('dotenv').config()
-
 const pool = new Pool({
-    host: process.env.DB_HOST,
-    port: Number(process.env.DB_PORT),
-    database: process.env.DB_NAME,
-    user: process.env.DB_USER,
+    host: process.env.DB_HOST || 'localhost',
+    port: process.env.DB_PORT || 5432,
+    database: process.env.DB_NAME || 'gvp_monitoring',
+    user: process.env.DB_USER || 'postgres',
     password: process.env.DB_PASSWORD,
     max: 20,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 2000,
-})
+});
 
 // Test database connection
 pool.query('SELECT NOW()', (err, res) => {
@@ -48,44 +42,27 @@ pool.query('SELECT NOW()', (err, res) => {
 // MIDDLEWARE CONFIGURATION
 // =====================================================
 
-// Security headers
-app.use(helmet({
-    contentSecurityPolicy: {
-        directives: {
-            defaultSrc: ["'self'"],
-            styleSrc: ["'self'", "'unsafe-inline'"],
-            scriptSrc: ["'self'"],
-            imgSrc: ["'self'", "data:", "https:"],
-        }
-    }
-}));
-
-// CORS configuration (restrict in production)
+app.use(helmet());
 app.use(cors({
-    origin: process.env.ALLOWED_ORIGINS?.split(',') || ['http://localhost:3001'],
+    origin: process.env.ALLOWED_ORIGINS?.split(',') || ['http://localhost:3001', 'http://127.0.0.1:3001'],
     credentials: true
 }));
 
-// Body parsing
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Rate limiting
 const limiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 100, // limit each IP to 100 requests per windowMs
-    message: 'Too many requests from this IP, please try again later.'
+    windowMs: 15 * 60 * 1000,
+    max: 100
 });
 app.use('/api/', limiter);
 
-// Login rate limiting (stricter)
 const loginLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 5,
-    message: 'Too many login attempts, please try again after 15 minutes.'
+    max: 5
 });
 
-// Request logging
 app.use((req, res, next) => {
     console.log(`${new Date().toISOString()} - ${req.method} ${req.path}`);
     next();
@@ -95,59 +72,43 @@ app.use((req, res, next) => {
 // FILE UPLOAD CONFIGURATION
 // =====================================================
 
-// Ensure upload directories exist
 const UPLOAD_DIR = process.env.UPLOAD_DIR || './uploads';
+
 const ensureDirectories = async () => {
-    const dirs = [
-        `${UPLOAD_DIR}/before`,
-        `${UPLOAD_DIR}/after`,
-        `${UPLOAD_DIR}/temp`
-    ];
+    const dirs = [`${UPLOAD_DIR}/before`, `${UPLOAD_DIR}/after`, `${UPLOAD_DIR}/temp`];
     for (const dir of dirs) {
         await fs.mkdir(dir, { recursive: true });
     }
 };
 ensureDirectories().catch(console.error);
 
-// Multer configuration
 const storage = multer.diskStorage({
     destination: (req, file, cb) => {
         const imageType = req.body.image_type || 'temp';
-        const dir = `${UPLOAD_DIR}/${imageType}`;
-        cb(null, dir);
+        cb(null, `${UPLOAD_DIR}/${imageType}`);
     },
     filename: (req, file, cb) => {
         const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-        const ext = path.extname(file.originalname);
-        cb(null, `img-${uniqueSuffix}${ext}`);
+        cb(null, `img-${uniqueSuffix}${path.extname(file.originalname)}`);
     }
 });
 
-const fileFilter = (req, file, cb) => {
-    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png'];
-    if (allowedTypes.includes(file.mimetype)) {
-        cb(null, true);
-    } else {
-        cb(new Error('Invalid file type. Only JPEG and PNG allowed.'), false);
-    }
-};
-
 const upload = multer({
     storage: storage,
-    fileFilter: fileFilter,
-    limits: {
-        fileSize: 5 * 1024 * 1024 // 5MB
-    }
+    fileFilter: (req, file, cb) => {
+        const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png'];
+        cb(null, allowedTypes.includes(file.mimetype));
+    },
+    limits: { fileSize: 5 * 1024 * 1024 }
 });
 
 // =====================================================
 // AUTHENTICATION MIDDLEWARE
 // =====================================================
 
-const JWT_SECRET = process.env.JWT_SECRET || 'change-this-secret-in-production-use-env-variable';
+const JWT_SECRET = process.env.JWT_SECRET || 'change-this-in-production';
 const JWT_EXPIRY = '8h';
 
-// Verify JWT token
 const authenticateToken = async (req, res, next) => {
     try {
         const authHeader = req.headers['authorization'];
@@ -162,7 +123,6 @@ const authenticateToken = async (req, res, next) => {
                 return res.status(403).json({ error: 'Invalid or expired token' });
             }
 
-            // Fetch fresh user data
             const userResult = await pool.query(
                 'SELECT id, username, role, ward_id, full_name, is_active FROM users WHERE id = $1',
                 [decoded.userId]
@@ -176,32 +136,21 @@ const authenticateToken = async (req, res, next) => {
             next();
         });
     } catch (error) {
-        console.error('Auth middleware error:', error);
+        console.error('Auth error:', error);
         res.status(500).json({ error: 'Authentication failed' });
     }
 };
 
-// Role-based access control
 const requireRole = (...allowedRoles) => {
     return (req, res, next) => {
-        if (!req.user) {
-            return res.status(401).json({ error: 'Authentication required' });
+        if (!req.user || !allowedRoles.includes(req.user.role)) {
+            return res.status(403).json({ error: 'Insufficient permissions' });
         }
-
-        if (!allowedRoles.includes(req.user.role)) {
-            return res.status(403).json({ 
-                error: 'Insufficient permissions',
-                required: allowedRoles,
-                current: req.user.role
-            });
-        }
-
         next();
     };
 };
 
-// Audit logging function
-const logAudit = async (userId, action, entityType = null, entityId = null, requestData = null, ipAddress = null) => {
+const logAudit = async (userId, action, entityType, entityId, requestData, ipAddress) => {
     try {
         await pool.query(
             `INSERT INTO audit_log (user_id, username, role, action, entity_type, entity_id, 
@@ -211,7 +160,7 @@ const logAudit = async (userId, action, entityType = null, entityId = null, requ
             [userId, action, entityType, entityId, ipAddress, requestData ? JSON.stringify(requestData) : null]
         );
     } catch (error) {
-        console.error('Audit logging failed:', error);
+        console.error('Audit log failed:', error);
     }
 };
 
@@ -219,7 +168,6 @@ const logAudit = async (userId, action, entityType = null, entityId = null, requ
 // AUTHENTICATION ROUTES
 // =====================================================
 
-// Login
 app.post('/api/auth/login', loginLimiter, async (req, res) => {
     const client = await pool.connect();
     try {
@@ -229,7 +177,6 @@ app.post('/api/auth/login', loginLimiter, async (req, res) => {
             return res.status(400).json({ error: 'Username and password required' });
         }
 
-        // Fetch user
         const result = await client.query(
             'SELECT id, username, password_hash, role, ward_id, full_name, is_active FROM users WHERE username = $1',
             [username.toLowerCase()]
@@ -246,7 +193,6 @@ app.post('/api/auth/login', loginLimiter, async (req, res) => {
             return res.status(403).json({ error: 'Account is inactive' });
         }
 
-        // Verify password (assuming bcrypt hash stored in DB)
         const passwordMatch = await bcrypt.compare(password, user.password_hash);
 
         if (!passwordMatch) {
@@ -254,20 +200,13 @@ app.post('/api/auth/login', loginLimiter, async (req, res) => {
             return res.status(401).json({ error: 'Invalid credentials' });
         }
 
-        // Update last login and device ID
         await client.query(
             'UPDATE users SET last_login = NOW(), device_id = $1 WHERE id = $2',
             [device_id, user.id]
         );
 
-        // Generate JWT token
         const token = jwt.sign(
-            { 
-                userId: user.id, 
-                username: user.username, 
-                role: user.role,
-                ward_id: user.ward_id
-            },
+            { userId: user.id, username: user.username, role: user.role, ward_id: user.ward_id },
             JWT_SECRET,
             { expiresIn: JWT_EXPIRY }
         );
@@ -294,18 +233,15 @@ app.post('/api/auth/login', loginLimiter, async (req, res) => {
     }
 });
 
-// Logout
 app.post('/api/auth/logout', authenticateToken, async (req, res) => {
     try {
         await logAudit(req.user.id, 'logout', 'user', req.user.id, null, req.ip);
         res.json({ success: true, message: 'Logged out successfully' });
     } catch (error) {
-        console.error('Logout error:', error);
         res.status(500).json({ error: 'Logout failed' });
     }
 });
 
-// Get current user profile
 app.get('/api/auth/me', authenticateToken, async (req, res) => {
     try {
         const result = await pool.query(
@@ -314,13 +250,8 @@ app.get('/api/auth/me', authenticateToken, async (req, res) => {
             [req.user.id]
         );
 
-        if (result.rows.length === 0) {
-            return res.status(404).json({ error: 'User not found' });
-        }
-
         res.json({ success: true, user: result.rows[0] });
     } catch (error) {
-        console.error('Profile fetch error:', error);
         res.status(500).json({ error: 'Failed to fetch profile' });
     }
 });
@@ -329,7 +260,6 @@ app.get('/api/auth/me', authenticateToken, async (req, res) => {
 // GVP ROUTES
 // =====================================================
 
-// Get all GVPs (with role-based filtering)
 app.get('/api/gvp', authenticateToken, async (req, res) => {
     try {
         const { ward_id, status } = req.query;
@@ -352,20 +282,16 @@ app.get('/api/gvp', authenticateToken, async (req, res) => {
         const params = [];
         let paramIndex = 1;
 
-        // Role-based filtering
         if (req.user.role === 'field_worker') {
-            // Workers only see their assigned GVPs
             query += ` AND g.assigned_worker_id = $${paramIndex}`;
             params.push(req.user.id);
             paramIndex++;
         } else if (req.user.role === 'officer' && req.user.ward_id) {
-            // Officers see their ward
             query += ` AND g.ward_id = $${paramIndex}`;
             params.push(req.user.ward_id);
             paramIndex++;
         }
 
-        // Additional filters
         if (ward_id) {
             query += ` AND g.ward_id = $${paramIndex}`;
             params.push(ward_id);
@@ -381,7 +307,6 @@ app.get('/api/gvp', authenticateToken, async (req, res) => {
         query += ' ORDER BY g.priority DESC, g.gvp_code';
 
         const result = await pool.query(query, params);
-
         res.json({ success: true, data: result.rows });
     } catch (error) {
         console.error('Fetch GVPs error:', error);
@@ -389,7 +314,6 @@ app.get('/api/gvp', authenticateToken, async (req, res) => {
     }
 });
 
-// Get single GVP details
 app.get('/api/gvp/:id', authenticateToken, async (req, res) => {
     try {
         const { id } = req.params;
@@ -404,7 +328,6 @@ app.get('/api/gvp/:id', authenticateToken, async (req, res) => {
         
         const params = [id];
 
-        // Role-based access check
         if (req.user.role === 'field_worker') {
             query += ' AND g.assigned_worker_id = $2';
             params.push(req.user.id);
@@ -416,10 +339,9 @@ app.get('/api/gvp/:id', authenticateToken, async (req, res) => {
         const result = await pool.query(query, params);
 
         if (result.rows.length === 0) {
-            return res.status(404).json({ error: 'GVP not found or access denied' });
+            return res.status(404).json({ error: 'GVP not found' });
         }
 
-        // Get recent cleaning cycles
         const cyclesResult = await pool.query(
             `SELECT cc.*, ar.trend_status, ar.cleaning_effectiveness, ar.before_score, ar.after_score
              FROM cleaning_cycle cc
@@ -430,19 +352,16 @@ app.get('/api/gvp/:id', authenticateToken, async (req, res) => {
             [id]
         );
 
-        const gvpData = {
-            ...result.rows[0],
-            recent_cycles: cyclesResult.rows
-        };
-
-        res.json({ success: true, data: gvpData });
+        res.json({ 
+            success: true, 
+            data: { ...result.rows[0], recent_cycles: cyclesResult.rows } 
+        });
     } catch (error) {
         console.error('Fetch GVP error:', error);
-        res.status(500).json({ error: 'Failed to fetch GVP details' });
+        res.status(500).json({ error: 'Failed to fetch GVP' });
     }
 });
 
-// Create new GVP (admin only)
 app.post('/api/gvp', authenticateToken, requireRole('admin'), async (req, res) => {
     const client = await pool.connect();
     try {
@@ -453,12 +372,10 @@ app.post('/api/gvp', authenticateToken, requireRole('admin'), async (req, res) =
             address, landmark, gvp_type, assigned_worker_id, priority
         } = req.body;
 
-        // Validate required fields
         if (!gvp_code || !ward_id || !location_name || !latitude || !longitude) {
             return res.status(400).json({ error: 'Missing required fields' });
         }
 
-        // Insert GVP
         const result = await client.query(
             `INSERT INTO gvp (gvp_code, ward_id, location_name, latitude, longitude, 
              address, landmark, gvp_type, assigned_worker_id, priority)
@@ -470,7 +387,6 @@ app.post('/api/gvp', authenticateToken, requireRole('admin'), async (req, res) =
 
         const newGvp = result.rows[0];
 
-        // Create initial cleaning cycle
         await client.query(
             `INSERT INTO cleaning_cycle (gvp_id, cycle_number, start_date, end_date, expected_completion_date, worker_id)
              VALUES ($1, 1, CURRENT_DATE, CURRENT_DATE + INTERVAL '2 days', CURRENT_DATE + INTERVAL '2 days', $2)`,
@@ -490,55 +406,362 @@ app.post('/api/gvp', authenticateToken, requireRole('admin'), async (req, res) =
     }
 });
 
-// Update GVP (admin only)
-app.put('/api/gvp/:id', authenticateToken, requireRole('admin'), async (req, res) => {
+// =====================================================
+// DASHBOARD ROUTES
+// =====================================================
+
+app.get('/api/dashboard/worker', authenticateToken, requireRole('field_worker'), async (req, res) => {
     try {
-        const { id } = req.params;
-        const allowedFields = ['location_name', 'address', 'landmark', 'priority', 
-                              'assigned_worker_id', 'status', 'notes'];
-        
-        const updates = [];
-        const values = [];
-        let index = 1;
+        const gvpsResult = await pool.query(`
+            SELECT g.id, g.gvp_code, g.location_name, g.status, g.priority,
+                   w.ward_name, cc.cycle_number, cc.status as cycle_status,
+                   cc.expected_completion_date, cc.before_photo_id, cc.after_photo_id
+            FROM gvp g
+            JOIN wards w ON g.ward_id = w.id
+            LEFT JOIN LATERAL (
+                SELECT * FROM cleaning_cycle 
+                WHERE gvp_id = g.id 
+                ORDER BY cycle_number DESC 
+                LIMIT 1
+            ) cc ON TRUE
+            WHERE g.assigned_worker_id = $1 AND g.is_active = TRUE
+            ORDER BY g.priority DESC, cc.expected_completion_date
+        `, [req.user.id]);
 
-        for (const [key, value] of Object.entries(req.body)) {
-            if (allowedFields.includes(key) && value !== undefined) {
-                updates.push(`${key} = $${index}`);
-                values.push(value);
-                index++;
+        const statsResult = await pool.query(`
+            SELECT 
+                COUNT(DISTINCT g.id) as total_assigned,
+                COUNT(DISTINCT CASE WHEN g.status = 'clean' THEN g.id END) as cleaned,
+                COUNT(DISTINCT CASE WHEN g.status = 'overdue' THEN g.id END) as overdue,
+                COUNT(DISTINCT CASE WHEN cc.status = 'completed' 
+                    AND cc.actual_completion_date >= CURRENT_DATE - INTERVAL '7 days' 
+                    THEN cc.id END) as completed_this_week
+            FROM gvp g
+            LEFT JOIN cleaning_cycle cc ON g.id = cc.gvp_id
+            WHERE g.assigned_worker_id = $1 AND g.is_active = TRUE
+        `, [req.user.id]);
+
+        res.json({
+            success: true,
+            data: {
+                assigned_gvps: gvpsResult.rows,
+                stats: statsResult.rows[0]
             }
-        }
-
-        if (updates.length === 0) {
-            return res.status(400).json({ error: 'No valid fields to update' });
-        }
-
-        values.push(id);
-        const result = await pool.query(
-            `UPDATE gvp SET ${updates.join(', ')}, updated_at = NOW()
-             WHERE id = $${index} AND is_active = TRUE
-             RETURNING *`,
-            values
-        );
-
-        if (result.rows.length === 0) {
-            return res.status(404).json({ error: 'GVP not found' });
-        }
-
-        await logAudit(req.user.id, 'update_gvp', 'gvp', id, req.body, req.ip);
-
-        res.json({ success: true, data: result.rows[0] });
+        });
     } catch (error) {
-        console.error('Update GVP error:', error);
-        res.status(500).json({ error: 'Failed to update GVP' });
+        console.error('Worker dashboard error:', error);
+        res.status(500).json({ error: 'Failed to load dashboard' });
+    }
+});
+
+app.get('/api/dashboard/officer', authenticateToken, requireRole('officer', 'admin'), async (req, res) => {
+    try {
+        const wardFilter = req.user.role === 'officer' && req.user.ward_id 
+            ? `WHERE w.id = ${req.user.ward_id}` 
+            : '';
+
+        const summaryResult = await pool.query(`
+            SELECT w.ward_name, w.zone_name,
+                   COUNT(DISTINCT g.id) as total_gvps,
+                   COUNT(DISTINCT CASE WHEN g.status = 'clean' THEN g.id END) as clean_gvps,
+                   COUNT(DISTINCT CASE WHEN g.status = 'overdue' THEN g.id END) as overdue_gvps,
+                   COUNT(DISTINCT CASE WHEN cc.status = 'completed' AND cc.end_date >= CURRENT_DATE - INTERVAL '7 days' THEN cc.id END) as completed_last_week,
+                   AVG(ar.cleaning_effectiveness) as avg_cleaning_effectiveness
+            FROM wards w
+            LEFT JOIN gvp g ON w.id = g.ward_id AND g.is_active = TRUE
+            LEFT JOIN cleaning_cycle cc ON g.id = cc.gvp_id
+            LEFT JOIN LATERAL (
+                SELECT cleaning_effectiveness FROM analysis_result 
+                WHERE gvp_id = g.id 
+                ORDER BY analysis_date DESC 
+                LIMIT 1
+            ) ar ON TRUE
+            ${wardFilter}
+            GROUP BY w.id, w.ward_name, w.zone_name
+        `);
+
+        const overdueResult = await pool.query(`
+            SELECT g.id, g.gvp_code, g.location_name, w.ward_name,
+                   cc.expected_completion_date,
+                   EXTRACT(DAY FROM (CURRENT_DATE - cc.expected_completion_date)) as days_overdue
+            FROM gvp g
+            JOIN wards w ON g.ward_id = w.id
+            JOIN cleaning_cycle cc ON g.id = cc.gvp_id
+            WHERE g.status = 'overdue'
+            ${req.user.role === 'officer' && req.user.ward_id ? `AND w.id = ${req.user.ward_id}` : ''}
+            ORDER BY days_overdue DESC
+            LIMIT 10
+        `);
+
+        const activityResult = await pool.query(`
+            SELECT cc.id, g.gvp_code, g.location_name, w.ward_name,
+                   cc.status, cc.actual_completion_date, u.full_name as worker_name
+            FROM cleaning_cycle cc
+            JOIN gvp g ON cc.gvp_id = g.id
+            JOIN wards w ON g.ward_id = w.id
+            LEFT JOIN users u ON cc.worker_id = u.id
+            WHERE cc.actual_completion_date >= CURRENT_DATE - INTERVAL '7 days'
+            ${req.user.role === 'officer' && req.user.ward_id ? `AND w.id = ${req.user.ward_id}` : ''}
+            ORDER BY cc.actual_completion_date DESC
+            LIMIT 20
+        `);
+
+        res.json({
+            success: true,
+            data: {
+                summary: summaryResult.rows,
+                overdue_gvps: overdueResult.rows,
+                recent_activities: activityResult.rows
+            }
+        });
+    } catch (error) {
+        console.error('Officer dashboard error:', error);
+        res.status(500).json({ error: 'Failed to load dashboard' });
+    }
+});
+
+app.get('/api/dashboard/admin', authenticateToken, requireRole('admin'), async (req, res) => {
+    try {
+        const statsResult = await pool.query(`
+            SELECT 
+                (SELECT COUNT(*) FROM gvp WHERE is_active = TRUE) as total_gvps,
+                (SELECT COUNT(*) FROM users WHERE is_active = TRUE AND role = 'field_worker') as total_workers,
+                (SELECT COUNT(*) FROM wards WHERE is_active = TRUE) as total_wards,
+                (SELECT COUNT(*) FROM gvp WHERE status = 'overdue') as overdue_count,
+                (SELECT COUNT(*) FROM cleaning_cycle WHERE status = 'completed' 
+                    AND actual_completion_date >= CURRENT_DATE - INTERVAL '7 days') as completed_this_week,
+                (SELECT COUNT(*) FROM images WHERE uploaded_at >= CURRENT_DATE - INTERVAL '7 days') as images_uploaded_this_week
+        `);
+
+        const wardSummary = await pool.query(`
+            SELECT w.ward_name, w.zone_name,
+                   COUNT(DISTINCT g.id) as total_gvps,
+                   COUNT(DISTINCT CASE WHEN g.status = 'clean' THEN g.id END) as clean_count,
+                   COUNT(DISTINCT CASE WHEN g.status = 'overdue' THEN g.id END) as overdue_count,
+                   AVG(ar.cleaning_effectiveness) as avg_effectiveness
+            FROM wards w
+            LEFT JOIN gvp g ON w.id = g.ward_id AND g.is_active = TRUE
+            LEFT JOIN LATERAL (
+                SELECT cleaning_effectiveness FROM analysis_result 
+                WHERE gvp_id = g.id 
+                ORDER BY analysis_date DESC 
+                LIMIT 1
+            ) ar ON TRUE
+            WHERE w.is_active = TRUE
+            GROUP BY w.id, w.ward_name, w.zone_name
+            ORDER BY w.ward_number
+        `);
+
+        const trendResult = await pool.query(`
+            SELECT trend_status, COUNT(*) as count
+            FROM (
+                SELECT DISTINCT ON (gvp_id) gvp_id, trend_status
+                FROM analysis_result
+                WHERE analysis_date >= CURRENT_DATE - INTERVAL '30 days' AND trend_status IS NOT NULL
+                ORDER BY gvp_id, analysis_date DESC
+            ) latest_trends
+            GROUP BY trend_status
+        `);
+
+        const workerPerf = await pool.query(`
+            SELECT u.id as worker_id, u.full_name,
+                   COUNT(DISTINCT cc.id) as total_cleanings,
+                   COUNT(DISTINCT CASE WHEN cc.status = 'completed' THEN cc.id END) as completed_cleanings,
+                   AVG(ar.cleaning_effectiveness) as avg_effectiveness
+            FROM users u
+            LEFT JOIN cleaning_cycle cc ON u.id = cc.worker_id
+            LEFT JOIN analysis_result ar ON cc.id = ar.cycle_id
+            WHERE u.role = 'field_worker' AND u.is_active = TRUE
+            GROUP BY u.id, u.full_name
+            ORDER BY avg_effectiveness DESC NULLS LAST
+            LIMIT 10
+        `);
+
+        res.json({
+            success: true,
+            data: {
+                system_stats: statsResult.rows[0],
+                ward_summary: wardSummary.rows,
+                trend_distribution: trendResult.rows,
+                top_workers: workerPerf.rows
+            }
+        });
+    } catch (error) {
+        console.error('Admin dashboard error:', error);
+        res.status(500).json({ error: 'Failed to load dashboard' });
     }
 });
 
 // =====================================================
-// IMAGE UPLOAD ROUTES
+// USER MANAGEMENT
 // =====================================================
 
-// Upload photo (field workers only)
+app.get('/api/users', authenticateToken, requireRole('admin'), async (req, res) => {
+    try {
+        const { role, ward_id } = req.query;
+        let query = `
+            SELECT u.id, u.username, u.full_name, u.role, u.ward_id, 
+                   u.phone, u.email, u.is_active, u.created_at, u.last_login,
+                   w.ward_name
+            FROM users u
+            LEFT JOIN wards w ON u.ward_id = w.id
+            WHERE 1=1
+        `;
+
+        const params = [];
+        let paramIndex = 1;
+
+        if (role) {
+            query += ` AND u.role = $${paramIndex}`;
+            params.push(role);
+            paramIndex++;
+        }
+
+        if (ward_id) {
+            query += ` AND u.ward_id = $${paramIndex}`;
+            params.push(ward_id);
+            paramIndex++;
+        }
+
+        query += ' ORDER BY u.created_at DESC';
+
+        const result = await pool.query(query, params);
+        res.json({ success: true, data: result.rows });
+    } catch (error) {
+        console.error('Fetch users error:', error);
+        res.status(500).json({ error: 'Failed to fetch users' });
+    }
+});
+
+app.post('/api/users', authenticateToken, requireRole('admin'), async (req, res) => {
+    try {
+        const { username, password, full_name, role, ward_id, phone, email } = req.body;
+
+        if (!username || !password || !full_name || !role) {
+            return res.status(400).json({ error: 'Missing required fields' });
+        }
+
+        const validRoles = ['field_worker', 'officer', 'admin'];
+        if (!validRoles.includes(role)) {
+            return res.status(400).json({ error: 'Invalid role' });
+        }
+
+        const password_hash = await bcrypt.hash(password, 10);
+
+        const result = await pool.query(
+            `INSERT INTO users (username, password_hash, full_name, role, ward_id, phone, email)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)
+             RETURNING id, username, full_name, role, ward_id, phone, email, is_active`,
+            [username.toLowerCase(), password_hash, full_name, role, ward_id, phone, email]
+        );
+
+        await logAudit(req.user.id, 'create_user', 'user', result.rows[0].id, { username, role }, req.ip);
+
+        res.status(201).json({ success: true, data: result.rows[0] });
+    } catch (error) {
+        if (error.code === '23505') {
+            return res.status(400).json({ error: 'Username already exists' });
+        }
+        console.error('Create user error:', error);
+        res.status(500).json({ error: 'Failed to create user' });
+    }
+});
+
+app.post('/api/users/:id/reset-password', authenticateToken, requireRole('admin'), async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { new_password } = req.body;
+
+        if (!new_password || new_password.length < 8) {
+            return res.status(400).json({ error: 'Password must be at least 8 characters' });
+        }
+
+        const password_hash = await bcrypt.hash(new_password, 10);
+
+        await pool.query(
+            'UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2',
+            [password_hash, id]
+        );
+
+        await logAudit(req.user.id, 'reset_password', 'user', id, null, req.ip);
+
+        res.json({ success: true, message: 'Password reset successfully' });
+    } catch (error) {
+        console.error('Password reset error:', error);
+        res.status(500).json({ error: 'Failed to reset password' });
+    }
+});
+
+// =====================================================
+// WARDS
+// =====================================================
+
+app.get('/api/wards', authenticateToken, async (req, res) => {
+    try {
+        const result = await pool.query(`
+            SELECT w.*, u.full_name as officer_name,
+                   COUNT(DISTINCT g.id) as total_gvps
+            FROM wards w
+            LEFT JOIN users u ON w.officer_id = u.id
+            LEFT JOIN gvp g ON w.id = g.ward_id AND g.is_active = TRUE
+            WHERE w.is_active = TRUE
+            GROUP BY w.id, u.full_name
+            ORDER BY w.ward_number
+        `);
+
+        res.json({ success: true, data: result.rows });
+    } catch (error) {
+        console.error('Fetch wards error:', error);
+        res.status(500).json({ error: 'Failed to fetch wards' });
+    }
+});
+
+// =====================================================
+// AUDIT LOG
+// =====================================================
+
+app.get('/api/audit', authenticateToken, requireRole('admin'), async (req, res) => {
+    try {
+        const { user_id, action, start_date, limit = 100 } = req.query;
+
+        let query = 'SELECT * FROM audit_log WHERE 1=1';
+        const params = [];
+        let paramIndex = 1;
+
+        if (user_id) {
+            query += ` AND user_id = $${paramIndex}`;
+            params.push(user_id);
+            paramIndex++;
+        }
+
+        if (action) {
+            query += ` AND action = $${paramIndex}`;
+            params.push(action);
+            paramIndex++;
+        }
+
+        if (start_date) {
+            query += ` AND timestamp >= $${paramIndex}`;
+            params.push(start_date);
+            paramIndex++;
+        }
+
+        query += ` ORDER BY timestamp DESC LIMIT $${paramIndex}`;
+        params.push(limit);
+
+        const result = await pool.query(query, params);
+
+        res.json({ success: true, data: result.rows });
+    } catch (error) {
+        console.error('Fetch audit logs error:', error);
+        res.status(500).json({ error: 'Failed to fetch audit logs' });
+    }
+});
+
+// =====================================================
+// IMAGE UPLOAD (kept from original server.js)
+// =====================================================
+
 app.post('/api/images/upload', authenticateToken, requireRole('field_worker'), 
     upload.single('photo'), async (req, res) => {
     
@@ -547,7 +770,7 @@ app.post('/api/images/upload', authenticateToken, requireRole('field_worker'),
         await client.query('BEGIN');
 
         const { gvp_id, cycle_id, image_type, gps_latitude, gps_longitude } = req.body;
-
+        let cycleIdToUse = null;
         if (!req.file) {
             return res.status(400).json({ error: 'No file uploaded' });
         }
@@ -556,22 +779,21 @@ app.post('/api/images/upload', authenticateToken, requireRole('field_worker'),
             return res.status(400).json({ error: 'Invalid parameters' });
         }
 
-        // Verify GVP is assigned to this worker
         const gvpCheck = await client.query(
             'SELECT id FROM gvp WHERE id = $1 AND assigned_worker_id = $2',
             [gvp_id, req.user.id]
         );
 
         if (gvpCheck.rows.length === 0) {
-            await fs.unlink(req.file.path); // Delete uploaded file
+            await client.query('ROLLBACK');
+            await fs.unlink(req.file.path);
             return res.status(403).json({ error: 'GVP not assigned to you' });
         }
 
-        // Calculate file hash for duplicate detection
+
         const fileBuffer = await fs.readFile(req.file.path);
         const imageHash = crypto.createHash('sha256').update(fileBuffer).digest('hex');
 
-        // Check for duplicate
         const dupCheck = await client.query(
             'SELECT id FROM images WHERE image_hash = $1',
             [imageHash]
@@ -582,8 +804,6 @@ app.post('/api/images/upload', authenticateToken, requireRole('field_worker'),
             return res.status(400).json({ error: 'Duplicate image detected' });
         }
 
-        // Get or create current cycle
-        let cycleIdToUse = cycle_id;
         if (!cycleIdToUse) {
             const cycleResult = await client.query(
                 `SELECT id FROM cleaning_cycle 
@@ -595,16 +815,25 @@ app.post('/api/images/upload', authenticateToken, requireRole('field_worker'),
             if (cycleResult.rows.length > 0) {
                 cycleIdToUse = cycleResult.rows[0].id;
             } else {
-                // Create new cycle if none exists
-                const newCycleResult = await client.query(
-                    'SELECT create_next_cycle($1) as cycle_id',
-                    [gvp_id]
+                const newCycle = await client.query(
+                `INSERT INTO cleaning_cycle (gvp_id, cycle_number, status)
+                 VALUES (
+                    $1,
+                    COALESCE(
+                (SELECT MAX(cycle_number) FROM cleaning_cycle WHERE gvp_id = $1),
+                0
+                            ) + 1,
+                'pending'
+                        )
+                    RETURNING id`,
+                [gvp_id]
                 );
-                cycleIdToUse = newCycleResult.rows[0].cycle_id;
+
+        cycleIdToUse = newCycle.rows[0].id;
+
             }
         }
 
-        // Insert image record
         const imageResult = await client.query(
             `INSERT INTO images (gvp_id, cycle_id, image_type, file_path, file_name, 
              file_size_kb, image_hash, mime_type, uploaded_by, gps_latitude, gps_longitude, device_id)
@@ -612,12 +841,11 @@ app.post('/api/images/upload', authenticateToken, requireRole('field_worker'),
              RETURNING *`,
             [gvp_id, cycleIdToUse, image_type, req.file.path, req.file.filename,
              Math.round(req.file.size / 1024), imageHash, req.file.mimetype,
-             req.user.id, gps_latitude, gps_longitude, req.user.device_id]
+             req.user.id, gps_latitude, gps_longitude, req.user.device_id || null]
         );
 
         const newImage = imageResult.rows[0];
 
-        // Update cycle status
         if (image_type === 'before') {
             await client.query(
                 `UPDATE cleaning_cycle SET before_photo_id = $1, status = 'in_progress'
@@ -625,7 +853,6 @@ app.post('/api/images/upload', authenticateToken, requireRole('field_worker'),
                 [newImage.id, cycleIdToUse]
             );
         } else if (image_type === 'after') {
-            // Check if before photo exists
             const cycleCheck = await client.query(
                 'SELECT before_photo_id FROM cleaning_cycle WHERE id = $1',
                 [cycleIdToUse]
@@ -636,7 +863,6 @@ app.post('/api/images/upload', authenticateToken, requireRole('field_worker'),
                 return res.status(400).json({ error: 'Before photo must be uploaded first' });
             }
 
-            // Check time gap
             const timeGapResult = await client.query(
                 `SELECT EXTRACT(EPOCH FROM (NOW() - i.uploaded_at))/60 as minutes
                  FROM images i
@@ -644,7 +870,7 @@ app.post('/api/images/upload', authenticateToken, requireRole('field_worker'),
                 [cycleCheck.rows[0].before_photo_id]
             );
 
-            const minGap = 5; // Get from settings
+            const minGap = 5;
             if (timeGapResult.rows[0].minutes < minGap) {
                 await client.query('ROLLBACK');
                 return res.status(400).json({ 
@@ -659,7 +885,6 @@ app.post('/api/images/upload', authenticateToken, requireRole('field_worker'),
                 [newImage.id, cycleIdToUse]
             );
 
-            // Update GVP status
             await client.query(
                 `UPDATE gvp SET status = 'clean', updated_at = NOW() WHERE id = $1`,
                 [gvp_id]
@@ -688,109 +913,18 @@ app.post('/api/images/upload', authenticateToken, requireRole('field_worker'),
     }
 });
 
-// Get images for a GVP
-app.get('/api/images/gvp/:gvp_id', authenticateToken, async (req, res) => {
-    try {
-        const { gvp_id } = req.params;
-        const { cycle_id, image_type } = req.query;
-
-        let query = `
-            SELECT i.*, cc.cycle_number, cc.status as cycle_status,
-                   u.full_name as uploaded_by_name
-            FROM images i
-            LEFT JOIN cleaning_cycle cc ON i.cycle_id = cc.id
-            LEFT JOIN users u ON i.uploaded_by = u.id
-            WHERE i.gvp_id = $1
-        `;
-        
-        const params = [gvp_id];
-        let paramIndex = 2;
-
-        // Role-based access check
-        if (req.user.role === 'field_worker') {
-            const gvpCheck = await pool.query(
-                'SELECT id FROM gvp WHERE id = $1 AND assigned_worker_id = $2',
-                [gvp_id, req.user.id]
-            );
-            if (gvpCheck.rows.length === 0) {
-                return res.status(403).json({ error: 'Access denied' });
-            }
-        }
-
-        if (cycle_id) {
-            query += ` AND i.cycle_id = $${paramIndex}`;
-            params.push(cycle_id);
-            paramIndex++;
-        }
-
-        if (image_type) {
-            query += ` AND i.image_type = $${paramIndex}`;
-            params.push(image_type);
-            paramIndex++;
-        }
-
-        query += ' ORDER BY i.uploaded_at DESC';
-
-        const result = await pool.query(query, params);
-
-        res.json({ success: true, data: result.rows });
-    } catch (error) {
-        console.error('Fetch images error:', error);
-        res.status(500).json({ error: 'Failed to fetch images' });
-    }
-});
-
-// Serve image file (with access control)
-app.get('/api/images/file/:image_id', authenticateToken, async (req, res) => {
-    try {
-        const { image_id } = req.params;
-
-        const result = await pool.query(
-            `SELECT i.file_path, i.mime_type, g.assigned_worker_id, g.ward_id
-             FROM images i
-             JOIN gvp g ON i.gvp_id = g.id
-             WHERE i.id = $1`,
-            [image_id]
-        );
-
-        if (result.rows.length === 0) {
-            return res.status(404).json({ error: 'Image not found' });
-        }
-
-        const image = result.rows[0];
-
-        // Access control
-        if (req.user.role === 'field_worker' && image.assigned_worker_id !== req.user.id) {
-            return res.status(403).json({ error: 'Access denied' });
-        }
-
-        if (req.user.role === 'officer' && req.user.ward_id && image.ward_id !== req.user.ward_id) {
-            return res.status(403).json({ error: 'Access denied' });
-        }
-
-        // Check if file exists
-        const fileExists = await fs.access(image.file_path)
-            .then(() => true)
-            .catch(() => false);
-
-        if (!fileExists) {
-            return res.status(404).json({ error: 'Image file not found on server' });
-        }
-
-        res.setHeader('Content-Type', image.mime_type);
-        res.sendFile(path.resolve(image.file_path));
-
-    } catch (error) {
-        console.error('Serve image error:', error);
-        res.status(500).json({ error: 'Failed to serve image' });
-    }
-});
-
-// Continued in next file...
-module.exports = app;
 // =====================================================
 // START SERVER
 // =====================================================
+
 app.listen(PORT, () => {
-    console.log(`🚀 Server running on port ${PORT}`);
+    console.log('========================================');
+    console.log('🗑️  GVP Monitoring System - Backend');
+    console.log('========================================');
+    console.log(`✅ Server running on port ${PORT}`);
+    console.log(`📡 API: http://localhost:${PORT}/api`);
+    console.log(`🔐 Auth endpoint: http://localhost:${PORT}/api/auth/login`);
+    console.log('========================================');
 });
+
+module.exports = app;
