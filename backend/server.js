@@ -456,6 +456,8 @@ app.get('/api/dashboard/worker', authenticateToken, requireRole('field_worker'),
 
 app.get('/api/dashboard/officer', authenticateToken, requireRole('officer', 'admin'), async (req, res) => {
     try {
+        console.log('USER:', req.user);
+
         const wardFilter = req.user.role === 'officer' && req.user.ward_id 
             ? `WHERE w.id = ${req.user.ward_id}` 
             : '';
@@ -483,7 +485,7 @@ app.get('/api/dashboard/officer', authenticateToken, requireRole('officer', 'adm
         const overdueResult = await pool.query(`
             SELECT g.id, g.gvp_code, g.location_name, w.ward_name,
                    cc.expected_completion_date,
-                   EXTRACT(DAY FROM (CURRENT_DATE - cc.expected_completion_date)) as days_overdue
+                   (CURRENT_DATE - cc.end_date) AS days_overdue
             FROM gvp g
             JOIN wards w ON g.ward_id = w.id
             JOIN cleaning_cycle cc ON g.id = cc.gvp_id
@@ -515,9 +517,13 @@ app.get('/api/dashboard/officer', authenticateToken, requireRole('officer', 'adm
             }
         });
     } catch (error) {
-        console.error('Officer dashboard error:', error);
-        res.status(500).json({ error: 'Failed to load dashboard' });
-    }
+    console.error('Officer dashboard FULL error:', error);
+    res.status(500).json({
+        error: error.message,
+        detail: error.detail,
+        hint: error.hint
+    });
+}
 });
 
 app.get('/api/dashboard/admin', authenticateToken, requireRole('admin'), async (req, res) => {
