@@ -1,6 +1,6 @@
 # 🗑️ GVP Monitoring System
 
-**Government-Only Web-Based Monitoring System for Garbage Vulnerable Points**
+**Government Only Web-Based Monitoring System for Garbage Vulnerable Points**
 
 ## 📌 Quick Overview
 
