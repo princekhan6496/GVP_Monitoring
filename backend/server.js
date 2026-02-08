@@ -698,6 +698,83 @@ app.post('/api/users/:id/reset-password', authenticateToken, requireRole('admin'
     }
 });
 
+// SOFT deactivate user
+app.delete('/api/users/:id', authenticateToken, requireRole('admin'), async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        const result = await pool.query(
+            `UPDATE users 
+             SET is_active = FALSE, updated_at = NOW()
+             WHERE id = $1
+             RETURNING id`,
+            [id]
+        );
+
+        if (result.rowCount === 0) {
+            return res.status(404).json({ error: 'User not found' });
+        }
+
+        await logAudit(req.user.id, 'deactivate_user', 'user', id, null, req.ip);
+
+        res.json({ success: true, message: 'User deactivated successfully' });
+    } catch (error) {
+        console.error('Deactivate user error:', error);
+        res.status(500).json({ error: 'Failed to deactivate user' });
+    }
+});
+// Activate user
+app.post('/api/users/:id/activate', authenticateToken, requireRole('admin'), async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        const result = await pool.query(
+            `UPDATE users 
+             SET is_active = TRUE, updated_at = NOW()
+             WHERE id = $1
+             RETURNING id`,
+            [id]
+        );
+
+        if (result.rowCount === 0) {
+            return res.status(404).json({ error: 'User not found' });
+        }
+
+        await logAudit(req.user.id, 'activate_user', 'user', id, null, req.ip);
+
+        res.json({ success: true, message: 'User activated successfully' });
+    } catch (error) {
+        console.error('Activate user error:', error);
+        res.status(500).json({ error: 'Failed to activate user' });
+    }
+});
+
+//edit user
+app.put('/api/users/:id', authenticateToken, requireRole('admin'), async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { full_name, phone, ward_name, role } = req.body;
+
+        if (!full_name || !role) {
+            return res.status(400).json({ error: 'Full name and role are required' });
+        }
+
+        await pool.query(
+            `UPDATE users 
+             SET full_name = $1, phone = $2, ward_name = $3, role = $4, updated_at = NOW()
+             WHERE id = $5`,
+            [full_name, phone, ward_name, role, id]
+        );
+
+        await logAudit(req.user.id, 'edit_user', 'user', id, null, req.ip);
+
+        res.json({ success: true, message: 'User updated successfully' });
+    } catch (error) {
+        console.error('Edit user error:', error);
+        res.status(500).json({ error: 'Failed to update user' });
+    }
+});
+
 // =====================================================
 // WARDS
 // =====================================================

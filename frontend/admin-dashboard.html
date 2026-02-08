@@ -1003,7 +1003,12 @@
                     <td>${formatDateTime(user.last_login)}</td>
                     <td class="action-btns">
                         <button class="btn-action btn-reset" onclick="resetPassword('${user.id}')">Reset Password</button>
-                        ${!user.is_active ? `<button class="btn-action btn-edit" onclick="activateUser('${user.id}')">Activate</button>` : ''}
+    <button class="btn-action btn-edit" onclick="EditDetail('${user.id}')">Edit</button>
+
+    ${user.is_active
+        ? `<button class="btn-action btn-deactivate" onclick="deactivateUser('${user.id}')">Deactivate</button>`
+        : `<button class="btn-action btn-activate" onclick="activateUser('${user.id}')">Activate</button>`
+    }
                     </td>
                 </tr>
             `).join('');
@@ -1274,6 +1279,100 @@
                 console.error('Create GVP error:', error);
                 document.getElementById('gvpModalAlert').innerHTML = 
                     '<div class="alert alert-error">Failed to create GVP</div>';
+            }
+        }
+        // Edit user details
+        async function EditDetail(userId) {
+            const fullName = prompt('Enter full name:');
+            const phone = prompt('Enter phone number:');
+            const wardName = prompt('Enter ward name:');
+            const role = prompt('Enter role (admin/user):');
+
+            if (!fullName || !role) {
+                alert('Full name and role are required');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/users/${userId}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Authorization': `Bearer ${authToken}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        full_name: fullName,
+                        phone: phone,
+                        ward_name: wardName,
+                        role: role
+                    })
+                });
+
+                const data = await response.json();
+
+                if (response.ok && data.success) {
+                    alert('User details updated successfully!');
+                    loadUsers();
+                } else {
+                    alert(data.error || 'Failed to update user');
+                }
+            } catch (error) {
+                console.error('Edit user error:', error);
+                alert('Failed to update user');
+            }
+        }
+                // Deactivate user
+        async function deactivateUser(userId) {
+            if (!confirm('Are you sure you want to deactivate this user?')) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/users/${userId}`, {
+                    method: 'DELETE',
+                    headers: {
+                        'Authorization': `Bearer ${authToken}`
+                    }
+                });
+
+                const data = await response.json();
+
+                if (response.ok && data.success) {
+                    alert('User deactivated successfully!');
+                    loadUsers();
+                } else {
+                    alert(data.error || 'Failed to deactivate user');
+                }
+            } catch (error) {
+                console.error('Deactivate user error:', error);
+                alert('Failed to deactivate user');
+            }
+        }
+        // Activate user
+        async function activateUser(userId) {
+            if (!confirm('Are you sure you want to activate this user?')) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/users/${userId}/activate`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${authToken}`
+                    }
+                });
+
+                const data = await response.json();
+
+                if (response.ok && data.success) {
+                    alert('User activated successfully!');
+                    loadUsers();
+                } else {
+                    alert(data.error || 'Failed to activate user');
+                }
+            } catch (error) {
+                console.error('Activate user error:', error);
+                alert('Failed to activate user');
             }
         }
 
