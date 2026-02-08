@@ -6,8 +6,9 @@ Scheduled batch processing for garbage detection
 No real-time AI - runs as cron job
 =====================================================
 """
-
+from dotenv import load_dotenv
 import os
+load_dotenv(os.path.join(os.path.dirname(__file__), '../backend/.env'))
 import sys
 import cv2
 import numpy as np
@@ -18,6 +19,9 @@ import json
 import logging
 from typing import Dict, List, Tuple, Optional
 import argparse
+
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+BACKEND_DIR = os.path.join(PROJECT_ROOT, 'backend')
 
 # =====================================================
 # CONFIGURATION
@@ -67,36 +71,42 @@ def get_db_connection():
 def load_and_validate_image(file_path: str) -> Optional[np.ndarray]:
     """Load image and validate it"""
     try:
-        if not os.path.exists(file_path):
-            logger.warning(f"Image file not found: {file_path}")
+        # Resolve relative paths from backend directory
+        resolved_path = file_path
+        if not os.path.isabs(file_path):
+            resolved_path = os.path.join(BACKEND_DIR, file_path)
+
+        if not os.path.exists(resolved_path):
+            logger.warning(f"Image file not found: {resolved_path}")
             return None
-        
+
         # Read image
-        img = cv2.imread(file_path)
-        
+        img = cv2.imread(resolved_path)
+
         if img is None:
-            logger.warning(f"Failed to read image: {file_path}")
+            logger.warning(f"Failed to read image: {resolved_path}")
             return None
-        
+
         # Validate dimensions
         h, w = img.shape[:2]
         if h < MIN_IMAGE_SIZE[0] or w < MIN_IMAGE_SIZE[1]:
-            logger.warning(f"Image too small: {file_path} ({w}x{h})")
+            logger.warning(f"Image too small: {resolved_path} ({w}x{h})")
             return None
-        
+
         # Resize if too large
         if h > MAX_IMAGE_SIZE[0] or w > MAX_IMAGE_SIZE[1]:
             scale = min(MAX_IMAGE_SIZE[0] / h, MAX_IMAGE_SIZE[1] / w)
             new_w = int(w * scale)
             new_h = int(h * scale)
             img = cv2.resize(img, (new_w, new_h), interpolation=cv2.INTER_AREA)
-            logger.info(f"Resized image: {file_path} to {new_w}x{new_h}")
-        
+            logger.info(f"Resized image: {resolved_path} to {new_w}x{new_h}")
+
         return img
-    
+
     except Exception as e:
         logger.error(f"Error loading image {file_path}: {e}")
         return None
+
 
 def calculate_garbage_score(img: np.ndarray) -> Dict[str, float]:
     """
@@ -315,6 +325,17 @@ def analyze_trend(scores: List[float], window: int = 4) -> Dict[str, any]:
 # =====================================================
 # MAIN ANALYSIS FUNCTIONS
 # =====================================================
+def to_python_types(obj):
+    """Convert numpy types to native Python types"""
+    if isinstance(obj, dict):
+        return {k: to_python_types(v) for k, v in obj.items()}
+    elif isinstance(obj, list):
+        return [to_python_types(v) for v in obj]
+    elif isinstance(obj, np.generic):
+        return obj.item()
+    else:
+        return obj
+
 
 def process_single_image(image_id: str, file_path: str) -> Optional[Dict]:
     """Process a single image and return analysis results"""
@@ -333,16 +354,19 @@ def process_single_image(image_id: str, file_path: str) -> Optional[Dict]:
         
         processing_time = (datetime.now() - start_time).total_seconds()
         
+        analysis_clean = to_python_types(analysis)
+
         return {
             'image_id': image_id,
-            'analysis_score': analysis['garbage_score'],
-            'garbage_density': analysis['edge_density'],
-            'color_variance': analysis['color_variance'],
-            'edge_density': analysis['edge_density'],
-            'raw_data': json.dumps(analysis),
-            'processing_time': processing_time,
+            'analysis_score': float(analysis_clean['garbage_score']),
+            'garbage_density': float(analysis_clean['edge_density']),
+            'color_variance': float(analysis_clean['color_variance']),
+            'edge_density': float(analysis_clean['edge_density']),
+            'raw_data': json.dumps(analysis_clean),
+            'processing_time': float(processing_time),
             'analysis_version': ANALYSIS_VERSION
         }
+
     
     except Exception as e:
         logger.error(f"Error processing image {image_id}: {e}")
@@ -460,17 +484,21 @@ def process_batch(limit: int = BATCH_SIZE):
         
         # Get unanalyzed cycles with complete image sets
         cursor.execute("""
-            SELECT DISTINCT cc.id as cycle_id, cc.gvp_id
-            FROM cleaning_cycle cc
-            WHERE cc.status = 'completed'
-            AND cc.before_photo_id IS NOT NULL
-            AND cc.after_photo_id IS NOT NULL
-            AND NOT EXISTS (
-                SELECT 1 FROM analysis_result ar 
-                WHERE ar.cycle_id = cc.id
-            )
-            ORDER BY cc.actual_completion_date DESC
-            LIMIT %s
+                    SELECT DISTINCT 
+            cc.id AS cycle_id,
+            cc.gvp_id,
+            cc.actual_completion_date
+        FROM cleaning_cycle cc
+        WHERE cc.status = 'completed'
+        AND cc.before_photo_id IS NOT NULL
+        AND cc.after_photo_id IS NOT NULL
+        AND NOT EXISTS (
+            SELECT 1 FROM analysis_result ar 
+            WHERE ar.cycle_id = cc.id
+        )
+        ORDER BY cc.actual_completion_date DESC
+        LIMIT %s
+
         """, (limit,))
         
         cycles = cursor.fetchall()

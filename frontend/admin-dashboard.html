@@ -850,6 +850,11 @@
             checkAuth();
             loadDashboard();
         });
+        //helper
+        function formatPercent(value, digits = 1) {
+        const num = Number(value);
+        return Number.isFinite(num) ? `${num.toFixed(digits)}%` : 'N/A';
+        }   
 
         // Check authentication
         function checkAuth() {
@@ -873,13 +878,13 @@
         }
 
         // Load dashboard
-        async function loadDashboard() {
+                async function loadDashboard() {
             try {
                 const response = await fetch(`${API_BASE_URL}/dashboard/admin`, {
                     headers: { 'Authorization': `Bearer ${authToken}` }
                 });
 
-                if (!response.ok) throw new Error('Failed to load dashboard');
+                if (!response.ok) throw new Error('Dashboard API failed');
 
                 const data = await response.json();
 
@@ -889,15 +894,18 @@
                     displayTrendDistribution(data.data.trend_distribution);
                     displayTopWorkers(data.data.top_workers);
                 }
-
-                await loadUsers();
-                await loadGVPs();
-                await loadWards();
             } catch (error) {
-                console.error('Dashboard error:', error);
+                console.error('Dashboard core error:', error);
                 alert('Failed to load dashboard');
+                return;
             }
+
+            // 🔽 Load secondary data WITHOUT breaking dashboard
+            loadUsers().catch(err => console.warn('Users load failed', err));
+            loadGVPs().catch(err => console.warn('GVP load failed', err));
+            loadWards().catch(err => console.warn('Wards load failed', err));
         }
+
 
         // Display stats
         function displayStats(stats) {
@@ -955,7 +963,7 @@
             const html = workers.slice(0, 5).map((worker, index) => `
                 <div style="margin-bottom: 10px; padding: 10px; background: #f9f9f9; border-radius: 5px;">
                     <strong>${index + 1}. ${worker.full_name}</strong><br>
-                    <small>Effectiveness: ${worker.avg_effectiveness ? worker.avg_effectiveness.toFixed(1) + '%' : 'N/A'}</small>
+                    <small>Effectiveness: ${worker.avg_effectiveness ? formatPercent(worker.avg_effectiveness) : 'N/A'}</small>
                 </div>
             `).join('');
 
@@ -1435,6 +1443,74 @@
             const date = new Date(dateString);
             return date.toLocaleString('en-IN');
         }
+        //analytics
+        async function loadAnalytics() {
+    try {
+        const [complianceRes, workerRes] = await Promise.all([
+            fetch(`${API_BASE_URL}/analytics/compliance`, {
+                headers: { Authorization: `Bearer ${authToken}` }
+            }),
+            fetch(`${API_BASE_URL}/analytics/workers`, {
+                headers: { Authorization: `Bearer ${authToken}` }
+            })
+        ]);
+
+        const complianceData = await complianceRes.json();
+        const workerData = await workerRes.json();
+
+        if (complianceData.success) {
+            displayComplianceReport(complianceData.data);
+        }
+
+        if (workerData.success) {
+            displayWorkerPerformance(workerData.data);
+        }
+    } catch (error) {
+        console.error('Analytics load error:', error);
+    }
+}
+        //compliance report
+        function displayComplianceReport(data) {
+    document.getElementById('complianceReport').innerHTML = `
+        <p><strong>Total Cycles:</strong> ${data.total_cycles}</p>
+        <p class="badge badge-success">Excellent: ${data.excellent}</p>
+        <p class="badge badge-warning">Good: ${data.good}</p>
+        <p class="badge badge-warning">Fair: ${data.fair}</p>
+        <p class="badge badge-danger">Poor: ${data.poor}</p>
+    `;
+}
+        //worker performance
+        function displayWorkerPerformance(workers) {
+    if (!workers.length) {
+        document.getElementById('workerPerformance').innerHTML = '<p>No data</p>';
+        return;
+    }
+
+    document.getElementById('workerPerformance').innerHTML = workers.map(w => `
+        <div style="margin-bottom:10px; padding:10px; background:#f9f9f9; border-radius:6px;">
+            <strong>${w.full_name}</strong><br>
+            Cycles: ${w.total_cycles}<br>
+            Avg Effectiveness: <strong>${w.avg_effectiveness}%</strong>
+        </div>
+    `).join('');
+}
+        //trigger analytics load when analytics tab is clicked
+        function switchTab(tabName) {
+            document.querySelectorAll('.nav-tab').forEach(tab => tab.classList.remove('active'));
+            event.target.classList.add('active');
+
+            document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+            document.getElementById(`tab-${tabName}`).classList.add('active');
+
+            if (tabName === 'analytics') {
+                loadAnalytics();
+            }
+
+            if (tabName === 'audit') {
+                loadAuditLog();
+            }
+        }
+
     </script>
 </body>
 </html>

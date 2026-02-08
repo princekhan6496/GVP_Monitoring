@@ -682,6 +682,11 @@
             checkAuth();
             loadDashboard();
         });
+        //helper
+        function formatPercent(value, digits = 1) {
+            const num = Number(value);
+            return Number.isFinite(num) ? `${num.toFixed(digits)}%` : 'N/A';
+        }
 
         // Check authentication
         function checkAuth() {
@@ -882,7 +887,7 @@
                     <div style="margin-bottom: 15px; padding: 10px; background: #f9f9f9; border-radius: 5px;">
                         <strong>${ward.ward_name}</strong><br>
                         <small>Total: ${ward.total_gvps} | Clean: ${ward.clean_gvps} | Overdue: ${ward.overdue_gvps}</small><br>
-                        <small>Avg Effectiveness: ${ward.avg_cleaning_effectiveness ? ward.avg_cleaning_effectiveness.toFixed(1) + '%' : 'N/A'}</small>
+                        <small>Avg Effectiveness: ${ward.avg_cleaning_effectiveness ? formatPercent(ward.avg_cleaning_effectiveness) : 'N/A'}</small>
                     </div>
                 `).join('');
                 document.getElementById('wardSummary').innerHTML = summaryHtml || 'No data';
@@ -980,7 +985,7 @@
                 </div>
                 <div class="detail-row">
                     <span class="detail-label">Cleaning Effectiveness:</span>
-                    <span class="detail-value">${latestCycle && latestCycle.cleaning_effectiveness ? latestCycle.cleaning_effectiveness.toFixed(1) + '%' : 'N/A'}</span>
+                    <span class="detail-value">${latestCycle && latestCycle.cleaning_effectiveness ? formatPercent(latestCycle?.cleaning_effectiveness) : 'N/A'}</span>
                 </div>
                 <div class="detail-row">
                     <span class="detail-label">Last Cleaned:</span>

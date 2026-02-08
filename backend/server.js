@@ -544,7 +544,7 @@ app.get('/api/dashboard/admin', authenticateToken, requireRole('admin'), async (
                    COUNT(DISTINCT g.id) as total_gvps,
                    COUNT(DISTINCT CASE WHEN g.status = 'clean' THEN g.id END) as clean_count,
                    COUNT(DISTINCT CASE WHEN g.status = 'overdue' THEN g.id END) as overdue_count,
-                   AVG(ar.cleaning_effectiveness) as avg_effectiveness
+                   AVG(ar.cleaning_effectiveness)::float as avg_effectiveness
             FROM wards w
             LEFT JOIN gvp g ON w.id = g.ward_id AND g.is_active = TRUE
             LEFT JOIN LATERAL (
@@ -573,7 +573,7 @@ app.get('/api/dashboard/admin', authenticateToken, requireRole('admin'), async (
             SELECT u.id as worker_id, u.full_name,
                    COUNT(DISTINCT cc.id) as total_cleanings,
                    COUNT(DISTINCT CASE WHEN cc.status = 'completed' THEN cc.id END) as completed_cleanings,
-                   AVG(ar.cleaning_effectiveness) as avg_effectiveness
+                   AVG(ar.cleaning_effectiveness)::float as avg_effectiveness
             FROM users u
             LEFT JOIN cleaning_cycle cc ON u.id = cc.worker_id
             LEFT JOIN analysis_result ar ON cc.id = ar.cycle_id
@@ -993,6 +993,49 @@ app.post('/api/images/upload', authenticateToken, requireRole('field_worker'),
         res.status(500).json({ error: 'Failed to upload photo' });
     } finally {
         client.release();
+    }
+});
+// =====================================================
+//compliance report
+//======================================================
+app.get('/api/analytics/compliance', authenticateToken, requireRole('admin'), async (req, res) => {
+    try {
+        const result = await pool.query(`
+            SELECT 
+                COUNT(*) AS total_cycles,
+                COUNT(*) FILTER (WHERE cleaning_effectiveness >= 50) AS excellent,
+                COUNT(*) FILTER (WHERE cleaning_effectiveness BETWEEN 30 AND 49) AS good,
+                COUNT(*) FILTER (WHERE cleaning_effectiveness BETWEEN 10 AND 29) AS fair,
+                COUNT(*) FILTER (WHERE cleaning_effectiveness < 10) AS poor
+            FROM analysis_result
+        `);
+
+        res.json({ success: true, data: result.rows[0] });
+    } catch (error) {
+        console.error('Compliance analytics error:', error);
+        res.status(500).json({ error: 'Failed to load compliance report' });
+    }
+});
+// worker performance
+app.get('/api/analytics/workers', authenticateToken, requireRole('admin'), async (req, res) => {
+    try {
+        const result = await pool.query(`
+            SELECT 
+                u.full_name,
+                COUNT(ar.id) AS total_cycles,
+                ROUND(AVG(ar.cleaning_effectiveness), 2) AS avg_effectiveness
+            FROM analysis_result ar
+            JOIN cleaning_cycle cc ON ar.cycle_id = cc.id
+            JOIN users u ON cc.worker_id = u.id
+            GROUP BY u.full_name
+            ORDER BY avg_effectiveness DESC
+            LIMIT 10
+        `);
+
+        res.json({ success: true, data: result.rows });
+    } catch (error) {
+        console.error('Worker analytics error:', error);
+        res.status(500).json({ error: 'Failed to load worker analytics' });
     }
 });
 

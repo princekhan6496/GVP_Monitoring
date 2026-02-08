@@ -1,0 +1,51 @@
+2026-02-08 15:36:25,108 - INFO - ============================================================
+2026-02-08 15:36:25,118 - INFO - GVP Image Analysis Script Started
+2026-02-08 15:36:25,118 - INFO - Analysis Version: 1.0
+2026-02-08 15:36:25,118 - INFO - Batch Size: 50
+2026-02-08 15:36:25,118 - INFO - ============================================================
+2026-02-08 15:36:25,216 - ERROR - Batch processing error: for SELECT DISTINCT, ORDER BY expressions must appear in select list
+LINE 11:             ORDER BY cc.actual_completion_date DESC
+                              ^
+
+2026-02-08 15:36:25,217 - INFO - Script execution completed
+2026-02-08 15:38:13,749 - INFO - ============================================================
+2026-02-08 15:38:13,749 - INFO - GVP Image Analysis Script Started
+2026-02-08 15:38:13,749 - INFO - Analysis Version: 1.0
+2026-02-08 15:38:13,750 - INFO - Batch Size: 50
+2026-02-08 15:38:13,750 - INFO - ============================================================
+2026-02-08 15:38:13,823 - INFO - Found 1 cycles to analyze
+2026-02-08 15:38:13,831 - WARNING - Image file not found: uploads\temp\img-1770293170569-648445532.jpg
+2026-02-08 15:38:13,831 - WARNING - Image file not found: uploads\temp\img-1770293852955-198976822.png
+2026-02-08 15:38:13,831 - WARNING - Failed to analyze images for cycle e9c58ceb-9229-444c-bc76-b6d269497858
+2026-02-08 15:38:13,831 - INFO - Batch processing complete: 1 cycles analyzed
+2026-02-08 15:38:13,832 - INFO - Script execution completed
+2026-02-08 15:41:29,800 - INFO - ============================================================
+2026-02-08 15:41:29,800 - INFO - GVP Image Analysis Script Started
+2026-02-08 15:41:29,800 - INFO - Analysis Version: 1.0
+2026-02-08 15:41:29,801 - INFO - Batch Size: 50
+2026-02-08 15:41:29,801 - INFO - ============================================================
+2026-02-08 15:41:29,869 - INFO - Found 1 cycles to analyze
+2026-02-08 15:41:30,028 - ERROR - Error processing image dee1cc42-3979-4814-b2f7-855806d20a94: Object of type float32 is not JSON serializable
+2026-02-08 15:41:30,172 - ERROR - Error processing image 38a05e04-7946-4d15-9296-d8f9b5602a95: Object of type float32 is not JSON serializable
+2026-02-08 15:41:30,172 - WARNING - Failed to analyze images for cycle e9c58ceb-9229-444c-bc76-b6d269497858
+2026-02-08 15:41:30,173 - INFO - Batch processing complete: 1 cycles analyzed
+2026-02-08 15:41:30,173 - INFO - Script execution completed
+2026-02-08 15:43:33,270 - INFO - ============================================================
+2026-02-08 15:43:33,270 - INFO - GVP Image Analysis Script Started
+2026-02-08 15:43:33,270 - INFO - Analysis Version: 1.0
+2026-02-08 15:43:33,271 - INFO - Batch Size: 50
+2026-02-08 15:43:33,271 - INFO - ============================================================
+2026-02-08 15:43:33,345 - INFO - Found 1 cycles to analyze
+2026-02-08 15:43:33,696 - ERROR - Error analyzing cycle e9c58ceb-9229-444c-bc76-b6d269497858: there is no unique or exclusion constraint matching the ON CONFLICT specification
+
+2026-02-08 15:43:33,697 - INFO - Batch processing complete: 1 cycles analyzed
+2026-02-08 15:43:33,697 - INFO - Script execution completed
+2026-02-08 15:46:44,931 - INFO - ============================================================
+2026-02-08 15:46:44,931 - INFO - GVP Image Analysis Script Started
+2026-02-08 15:46:44,931 - INFO - Analysis Version: 1.0
+2026-02-08 15:46:44,931 - INFO - Batch Size: 50
+2026-02-08 15:46:44,931 - INFO - ============================================================
+2026-02-08 15:46:45,032 - INFO - Found 1 cycles to analyze
+2026-02-08 15:46:45,343 - INFO - Analyzed cycle e9c58ceb-9229-444c-bc76-b6d269497858: effectiveness=34.66%, trend=insufficient_data
+2026-02-08 15:46:45,343 - INFO - Batch processing complete: 1 cycles analyzed
+2026-02-08 15:46:45,344 - INFO - Script execution completed
