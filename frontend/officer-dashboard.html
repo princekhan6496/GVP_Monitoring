@@ -491,6 +491,35 @@
                 grid-template-columns: 1fr;
             }
         }
+                .complaints-container {
+            display: grid;
+            gap: 1rem;
+        }
+
+        .complaint-card {
+            background: white;
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            padding: 1.5rem;
+            cursor: pointer;
+        }
+
+        .complaint-card:hover {
+            border-color: #667eea;
+        }
+
+        .complaint-status-badge {
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .status-pending { background: #fff3cd; color: #856404; }
+        .status-verified { background: #cce5ff; color: #004085; }
+        .status-approved { background: #d4edda; color: #155724; }
+        .status-rejected { background: #f8d7da; color: #721c24; }
+
     </style>
 </head>
 <body>
@@ -517,6 +546,8 @@
         <div class="nav-tab" onclick="switchTab('gvps')">All GVPs</div>
         <div class="nav-tab" onclick="switchTab('analytics')">Analytics</div>
         <div class="nav-tab" onclick="switchTab('alerts')">Alerts</div>
+        <div class="nav-tab" onclick="switchTab('complaints')">Citizen Complaints</div>
+
     </div>
 
     <!-- Content -->
@@ -651,6 +682,47 @@
                 </div>
             </div>
         </div>
+                <!-- Citizen Complaints Tab -->
+        <div id="tab-complaints" class="tab-content">
+
+            <div class="section-header">
+                <h2>📢 Citizen Complaints</h2>
+                <div class="filter-controls">
+                    <select id="complaintStatusFilter" onchange="filterComplaints()">
+                        <option value="">All Status</option>
+                        <option value="pending">Pending Review</option>
+                        <option value="verified">Verified</option>
+                        <option value="approved">Approved</option>
+                        <option value="rejected">Rejected</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="stats-grid" style="margin-bottom: 2rem;">
+                <div class="stat-card">
+                    <div class="stat-label">Total Complaints</div>
+                    <div class="stat-value" id="totalComplaintsCount">0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Pending</div>
+                    <div class="stat-value" id="pendingComplaintsCount">0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Verified</div>
+                    <div class="stat-value" id="verifiedComplaintsCount">0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Approved</div>
+                    <div class="stat-value" id="approvedComplaintsCount">0</div>
+                </div>
+            </div>
+
+            <div class="complaints-container" id="complaintsContainer">
+                <div class="loading">Loading complaints...</div>
+            </div>
+
+        </div>
+
     </div>
 
     <!-- GVP Details Modal -->
@@ -663,6 +735,17 @@
             <div id="modalBody">
                 <!-- Dynamic content -->
             </div>
+        </div>
+    </div>
+
+        <!-- Complaint Detail Modal -->
+    <div id="complaintModal" class="modal">
+        <div class="modal-content" style="max-width: 800px;">
+            <div class="modal-header">
+                <h2>Complaint Details</h2>
+                <button class="btn-close" onclick="closeComplaintModal()">&times;</button>
+            </div>
+            <div id="complaintDetails"></div>
         </div>
     </div>
 
@@ -996,11 +1079,11 @@
                     <h3 style="margin-top: 20px; margin-bottom: 10px;">Latest Cleaning Cycle</h3>
                     <div class="detail-row">
                         <span class="detail-label">Before Score:</span>
-                        <span class="detail-value">${latestCycle.before_score ? latestCycle.before_score.toFixed(1) : 'N/A'}</span>
+                        <span class="detail-value">${Number.isFinite(Number(latestCycle?.before_score)) ? latestCycle.before_score.toFixed(1) : 'N/A'}</span>
                     </div>
                     <div class="detail-row">
                         <span class="detail-label">After Score:</span>
-                        <span class="detail-value">${latestCycle.after_score ? latestCycle.after_score.toFixed(1) : 'N/A'}</span>
+                        <span class="detail-value">${Number.isFinite(Number(latestCycle?.after_score)) ? latestCycle.after_score.toFixed(1) : 'N/A'}</span>
                     </div>
                 ` : ''}
                 
@@ -1042,6 +1125,10 @@
             if (tabName === 'map' && !map) {
                 initMap();
             }
+            if (tabName === 'complaints') {
+                loadComplaints();
+            }
+
         }
 
         // Initialize map
@@ -1116,6 +1203,75 @@
             const date = new Date(dateString);
             return date.toLocaleString('en-IN');
         }
+
+                let allComplaints = [];
+        let selectedComplaint = null;
+
+        async function loadComplaints() {
+            try {
+                const res = await fetch(`${API_BASE_URL}/complaints`, {
+                    headers: { Authorization: `Bearer ${authToken}` }
+                });
+                const data = await res.json();
+
+                if (data.success) {
+                    allComplaints = data.data;
+                    displayComplaints(allComplaints);
+                    updateComplaintStats(allComplaints);
+                }
+            } catch (e) {
+                document.getElementById('complaintsContainer').innerHTML =
+                    '<p style="text-align:center;color:red;">Failed to load complaints</p>';
+            }
+        }
+
+        function displayComplaints(list) {
+            const c = document.getElementById('complaintsContainer');
+
+            if (!list.length) {
+                c.innerHTML = '<p style="text-align:center;">No complaints found</p>';
+                return;
+            }
+
+            c.innerHTML = list.map(x => `
+                <div class="complaint-card" onclick="viewComplaintDetails('${x.id}')">
+                    <strong>${x.location_name}</strong><br>
+                    ${x.description}<br>
+                    <span class="complaint-status-badge status-${x.status}">
+                        ${x.status.toUpperCase()}
+                    </span>
+                </div>
+            `).join('');
+        }
+
+        function updateComplaintStats(list) {
+            document.getElementById('totalComplaintsCount').textContent = list.length;
+            document.getElementById('pendingComplaintsCount').textContent = list.filter(x => x.status === 'pending').length;
+            document.getElementById('verifiedComplaintsCount').textContent = list.filter(x => x.status === 'verified').length;
+            document.getElementById('approvedComplaintsCount').textContent = list.filter(x => x.status === 'approved').length;
+        }
+
+        function filterComplaints() {
+            const v = document.getElementById('complaintStatusFilter').value;
+            displayComplaints(v ? allComplaints.filter(x => x.status === v) : allComplaints);
+        }
+
+        async function viewComplaintDetails(id) {
+            const res = await fetch(`${API_BASE_URL}/complaints/${id}`, {
+                headers: { Authorization: `Bearer ${authToken}` }
+            });
+            const data = await res.json();
+            if (data.success) {
+                document.getElementById('complaintDetails').innerHTML =
+                    `<pre>${JSON.stringify(data.data, null, 2)}</pre>`;
+                document.getElementById('complaintModal').classList.add('show');
+            }
+        }
+
+        function closeComplaintModal() {
+            document.getElementById('complaintModal').classList.remove('show');
+        }
+
     </script>
 </body>
 </html>

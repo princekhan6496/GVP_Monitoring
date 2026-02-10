@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GVP Monitoring System - Nagpur Municipal Corporation</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+
+        /* Header */
+        .header {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 1rem 2rem;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+        }
+
+        .header-content {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .logo-section {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .logo {
+            font-size: 2rem;
+        }
+
+        .title-section h1 {
+            font-size: 1.5rem;
+            color: #2d3748;
+            margin-bottom: 0.2rem;
+        }
+
+        .title-section p {
+            color: #718096;
+            font-size: 0.9rem;
+        }
+
+        .header-buttons {
+            display: flex;
+            gap: 1rem;
+        }
+
+        .btn {
+            padding: 0.75rem 1.5rem;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            border: none;
+            font-size: 1rem;
+            text-decoration: none;
+            display: inline-block;
+        }
+
+        .btn-primary {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #5568d3;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-secondary {
+            background: white;
+            color: #667eea;
+            border: 2px solid #667eea;
+        }
+
+        .btn-secondary:hover {
+            background: #667eea;
+            color: white;
+        }
+
+        /* Hero Section */
+        .hero {
+            max-width: 1400px;
+            margin: 3rem auto;
+            padding: 0 2rem;
+            text-align: center;
+            color: white;
+        }
+
+        .hero h2 {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+        }
+
+        .hero p {
+            font-size: 1.3rem;
+            margin-bottom: 2rem;
+            opacity: 0.95;
+        }
+
+        /* Stats Section */
+        .stats {
+            max-width: 1400px;
+            margin: 2rem auto;
+            padding: 0 2rem;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1.5rem;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 2rem;
+            border-radius: 12px;
+            text-align: center;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            transition: transform 0.3s;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-5px);
+        }
+
+        .stat-icon {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+        }
+
+        .stat-number {
+            font-size: 2.5rem;
+            font-weight: bold;
+            color: #667eea;
+            margin-bottom: 0.5rem;
+        }
+
+        .stat-label {
+            color: #718096;
+            font-size: 1rem;
+        }
+
+        /* Main Content */
+        .main-content {
+            max-width: 1400px;
+            margin: 3rem auto;
+            padding: 0 2rem;
+        }
+
+        .content-card {
+            background: white;
+            border-radius: 12px;
+            padding: 2rem;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+        }
+
+        .content-card h3 {
+            font-size: 1.8rem;
+            color: #2d3748;
+            margin-bottom: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        /* Complaint Form */
+        .form-group {
+            margin-bottom: 1.5rem;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 0.5rem;
+            color: #4a5568;
+            font-weight: 600;
+        }
+
+        .form-group input,
+        .form-group textarea,
+        .form-group select {
+            width: 100%;
+            padding: 0.75rem;
+            border: 2px solid #e2e8f0;
+            border-radius: 8px;
+            font-size: 1rem;
+            transition: border-color 0.3s;
+        }
+
+        .form-group input:focus,
+        .form-group textarea:focus,
+        .form-group select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .form-group textarea {
+            min-height: 120px;
+            resize: vertical;
+        }
+
+        .map-container {
+            height: 300px;
+            border-radius: 8px;
+            overflow: hidden;
+            border: 2px solid #e2e8f0;
+            margin-bottom: 0.5rem;
+        }
+
+        .map-hint {
+            color: #718096;
+            font-size: 0.9rem;
+            margin-bottom: 1rem;
+        }
+
+        .photo-upload {
+            border: 2px dashed #cbd5e0;
+            border-radius: 8px;
+            padding: 2rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .photo-upload:hover {
+            border-color: #667eea;
+            background: #f7fafc;
+        }
+
+        .photo-preview {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+
+        .photo-preview img {
+            width: 100%;
+            height: 100px;
+            object-fit: cover;
+            border-radius: 8px;
+        }
+
+        /* OTP Modal */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 2000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: white;
+            padding: 2rem;
+            border-radius: 12px;
+            max-width: 500px;
+            width: 90%;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+        }
+
+        .modal-header {
+            font-size: 1.5rem;
+            margin-bottom: 1rem;
+            color: #2d3748;
+        }
+
+        .otp-input {
+            display: flex;
+            gap: 0.5rem;
+            justify-content: center;
+            margin: 2rem 0;
+        }
+
+        .otp-input input {
+            width: 50px;
+            height: 50px;
+            text-align: center;
+            font-size: 1.5rem;
+            border: 2px solid #e2e8f0;
+            border-radius: 8px;
+        }
+
+        .otp-input input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .alert {
+            padding: 1rem;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+            display: none;
+        }
+
+        .alert.success {
+            background: #c6f6d5;
+            color: #22543d;
+            border-left: 4px solid #38a169;
+        }
+
+        .alert.error {
+            background: #fed7d7;
+            color: #742a2a;
+            border-left: 4px solid #e53e3e;
+        }
+
+        .alert.active {
+            display: block;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .hero h2 {
+                font-size: 2rem;
+            }
+
+            .header-content {
+                flex-direction: column;
+                gap: 1rem;
+            }
+
+            .stats {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* Loading Spinner */
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 2rem auto;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <!-- Header -->
+    <div class="header">
+        <div class="header-content">
+            <div class="logo-section">
+                <div class="logo">🗑️</div>
+                <div class="title-section">
+                    <h1>GVP Monitoring System</h1>
+                    <p>Nagpur Municipal Corporation</p>
+                </div>
+            </div>
+            <div class="header-buttons">
+                <a href="login.html" class="btn btn-primary">Staff Login</a>
+                <button class="btn btn-secondary" onclick="scrollToComplaint()">Report Issue</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hero Section -->
+    <div class="hero">
+        <h2>🌟 Keeping Nagpur Clean Together</h2>
+        <p>Report garbage vulnerable points in your area and help us maintain a cleaner city</p>
+    </div>
+
+    <!-- Stats Section -->
+    <div class="stats">
+        <div class="stat-card">
+            <div class="stat-icon">📍</div>
+            <div class="stat-number" id="totalGVPs">-</div>
+            <div class="stat-label">Active GVPs</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon">✅</div>
+            <div class="stat-number" id="cleanGVPs">-</div>
+            <div class="stat-label">Clean Points</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon">📝</div>
+            <div class="stat-number" id="totalComplaints">-</div>
+            <div class="stat-label">Citizen Reports</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon">🎯</div>
+            <div class="stat-number" id="resolvedComplaints">-</div>
+            <div class="stat-label">Resolved Issues</div>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="main-content">
+        <!-- Complaint Form -->
+        <div class="content-card" style="grid-column: 1 / -1; max-width: 800px; margin: 0 auto;">
+            <h3>📢 Report a New Garbage Point</h3>
+            
+            <div id="alertBox" class="alert"></div>
+
+            <form id="complaintForm">
+                <div class="form-group">
+                    <label>Your Name *</label>
+                    <input type="text" id="citizenName" required placeholder="Enter your full name">
+                </div>
+
+                <div class="form-group">
+                    <label>Mobile Number *</label>
+                    <input type="tel" id="citizenPhone" required placeholder="10-digit mobile number" pattern="[0-9]{10}">
+                </div>
+
+                <div class="form-group">
+                    <label>Email (Optional)</label>
+                    <input type="email" id="citizenEmail" placeholder="your.email@example.com">
+                </div>
+
+                <div class="form-group">
+                    <label>Location Name *</label>
+                    <input type="text" id="locationName" required placeholder="e.g., Near ABC Hospital, XYZ Road">
+                </div>
+
+                <div class="form-group">
+                    <label>Select Ward *</label>
+                    <select id="wardSelect" required>
+                        <option value="">-- Select Ward --</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>Select Location on Map *</label>
+                    <div id="map" class="map-container"></div>
+                    <p class="map-hint">📍 Click on the map to mark the exact location</p>
+                    <input type="hidden" id="latitude" required>
+                    <input type="hidden" id="longitude" required>
+                </div>
+
+                <div class="form-group">
+                    <label>Describe the Issue *</label>
+                    <textarea id="description" required placeholder="Describe the garbage accumulation, frequency, etc."></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label>Upload Photos (Optional)</label>
+                    <div class="photo-upload" onclick="document.getElementById('photoInput').click()">
+                        <div>📸 Click to upload photos</div>
+                        <small>Up to 3 photos, max 5MB each</small>
+                    </div>
+                    <input type="file" id="photoInput" accept="image/*" multiple hidden onchange="handlePhotoUpload(event)">
+                    <div id="photoPreview" class="photo-preview"></div>
+                </div>
+
+                <button type="submit" class="btn btn-primary" style="width: 100%;">
+                    Submit Complaint
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- OTP Verification Modal -->
+    <div id="otpModal" class="modal">
+        <div class="modal-content">
+            <h3 class="modal-header">📱 Verify Your Mobile Number</h3>
+            <p>Enter the 6-digit OTP sent to <strong id="phoneDisplay"></strong></p>
+            
+            <div class="otp-input">
+                <input type="text" maxlength="1" id="otp1" onkeyup="moveToNext(this, 'otp2')">
+                <input type="text" maxlength="1" id="otp2" onkeyup="moveToNext(this, 'otp3')">
+                <input type="text" maxlength="1" id="otp3" onkeyup="moveToNext(this, 'otp4')">
+                <input type="text" maxlength="1" id="otp4" onkeyup="moveToNext(this, 'otp5')">
+                <input type="text" maxlength="1" id="otp5" onkeyup="moveToNext(this, 'otp6')">
+                <input type="text" maxlength="1" id="otp6">
+            </div>
+
+            <div style="display: flex; gap: 1rem;">
+                <button class="btn btn-secondary" style="flex: 1;" onclick="closeOTPModal()">Cancel</button>
+                <button class="btn btn-primary" style="flex: 1;" onclick="verifyOTP()">Verify OTP</button>
+            </div>
+
+            <p style="text-align: center; margin-top: 1rem; color: #718096;">
+                Didn't receive OTP? <a href="#" onclick="resendOTP()" style="color: #667eea;">Resend</a>
+            </p>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        const API_BASE_URL = 'http://localhost:5000/api';
+        let map;
+        let marker;
+        let selectedPhotos = [];
+        let tempComplaintData = null;
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            initMap();
+            loadWards();
+            loadStats();
+        });
+
+        // Initialize Map
+        function initMap() {
+            map = L.map('map').setView([18.5204, 73.8567], 13);
+            
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(map);
+
+            map.on('click', (e) => {
+                if (marker) {
+                    map.removeLayer(marker);
+                }
+                
+                marker = L.marker(e.latlng).addTo(map);
+                document.getElementById('latitude').value = e.latlng.lat.toFixed(6);
+                document.getElementById('longitude').value = e.latlng.lng.toFixed(6);
+            });
+        }
+
+        // Load Wards
+        async function loadWards() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/public/wards`);
+                const data = await response.json();
+                
+                const select = document.getElementById('wardSelect');
+                data.data.forEach(ward => {
+                    const option = document.createElement('option');
+                    option.value = ward.id;
+                    option.textContent = `${ward.ward_name} - ${ward.zone_name}`;
+                    select.appendChild(option);
+                });
+            } catch (error) {
+                console.error('Error loading wards:', error);
+            }
+        }
+
+        // Load Stats
+        async function loadStats() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/public/stats`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    document.getElementById('totalGVPs').textContent = data.data.total_gvps || 0;
+                    document.getElementById('cleanGVPs').textContent = data.data.clean_gvps || 0;
+                    document.getElementById('totalComplaints').textContent = data.data.total_complaints || 0;
+                    document.getElementById('resolvedComplaints').textContent = data.data.resolved_complaints || 0;
+                }
+            } catch (error) {
+                console.error('Error loading stats:', error);
+                document.getElementById('totalGVPs').textContent = '0';
+                document.getElementById('cleanGVPs').textContent = '0';
+                document.getElementById('totalComplaints').textContent = '0';
+                document.getElementById('resolvedComplaints').textContent = '0';
+            }
+        }
+
+        // Handle Photo Upload
+        function handlePhotoUpload(event) {
+            const files = Array.from(event.target.files).slice(0, 3);
+            selectedPhotos = files;
+            
+            const preview = document.getElementById('photoPreview');
+            preview.innerHTML = '';
+            
+            files.forEach(file => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = document.createElement('img');
+                    img.src = e.target.result;
+                    preview.appendChild(img);
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        // Form Submit
+        document.getElementById('complaintForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const phone = document.getElementById('citizenPhone').value;
+            const latitude = document.getElementById('latitude').value;
+            const longitude = document.getElementById('longitude').value;
+            
+            if (!latitude || !longitude) {
+                showAlert('Please select a location on the map', 'error');
+                return;
+            }
+
+            // Store complaint data temporarily
+            tempComplaintData = {
+                citizen_name: document.getElementById('citizenName').value,
+                citizen_phone: phone,
+                citizen_email: document.getElementById('citizenEmail').value,
+                location_name: document.getElementById('locationName').value,
+                ward_id: document.getElementById('wardSelect').value,
+                latitude: latitude,
+                longitude: longitude,
+                description: document.getElementById('description').value,
+                photos: selectedPhotos
+            };
+
+            // Send OTP
+            try {
+                const response = await fetch(`${API_BASE_URL}/public/complaints/send-otp`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone })
+                });
+
+                const data = await response.json();
+                
+                if (data.success) {
+                    document.getElementById('phoneDisplay').textContent = phone;
+                    document.getElementById('otpModal').classList.add('active');
+                    showAlert('OTP sent to your mobile number', 'success');
+                } else {
+                    showAlert(data.error || 'Failed to send OTP', 'error');
+                }
+            } catch (error) {
+                console.error('Error sending OTP:', error);
+                showAlert('Failed to send OTP. Please try again.', 'error');
+            }
+        });
+
+        // Verify OTP
+        async function verifyOTP() {
+            const otp = ['otp1', 'otp2', 'otp3', 'otp4', 'otp5', 'otp6']
+                .map(id => document.getElementById(id).value)
+                .join('');
+
+            if (otp.length !== 6) {
+                alert('Please enter complete OTP');
+                return;
+            }
+
+            try {
+                // Create FormData for file upload
+                const formData = new FormData();
+                Object.keys(tempComplaintData).forEach(key => {
+                    if (key !== 'photos') {
+                        formData.append(key, tempComplaintData[key]);
+                    }
+                });
+                
+                formData.append('otp', otp);
+                
+                // Append photos
+                tempComplaintData.photos.forEach(photo => {
+                    formData.append('photos', photo);
+                });
+
+                const response = await fetch(`${API_BASE_URL}/public/complaints`, {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    closeOTPModal();
+                    showAlert('✅ Complaint submitted successfully! Tracking ID: ' + data.data.id.substring(0, 8), 'success');
+                    document.getElementById('complaintForm').reset();
+                    selectedPhotos = [];
+                    document.getElementById('photoPreview').innerHTML = '';
+                    if (marker) map.removeLayer(marker);
+                    loadStats();
+                } else {
+                    showAlert(data.error || 'Invalid OTP', 'error');
+                }
+            } catch (error) {
+                console.error('Error verifying OTP:', error);
+                showAlert('Failed to submit complaint. Please try again.', 'error');
+            }
+        }
+
+        // OTP Input Navigation
+        function moveToNext(current, nextId) {
+            if (current.value.length === 1) {
+                const next = document.getElementById(nextId);
+                if (next) next.focus();
+            }
+        }
+
+        // Close OTP Modal
+        function closeOTPModal() {
+            document.getElementById('otpModal').classList.remove('active');
+            ['otp1', 'otp2', 'otp3', 'otp4', 'otp5', 'otp6'].forEach(id => {
+                document.getElementById(id).value = '';
+            });
+        }
+
+        // Resend OTP
+        async function resendOTP() {
+            if (!tempComplaintData) return;
+            
+            try {
+                const response = await fetch(`${API_BASE_URL}/public/complaints/send-otp`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone: tempComplaintData.citizen_phone })
+                });
+
+                const data = await response.json();
+                
+                if (data.success) {
+                    showAlert('OTP resent successfully', 'success');
+                } else {
+                    showAlert('Failed to resend OTP', 'error');
+                }
+            } catch (error) {
+                console.error('Error resending OTP:', error);
+            }
+        }
+
+        // Show Alert
+        function showAlert(message, type) {
+            const alertBox = document.getElementById('alertBox');
+            alertBox.textContent = message;
+            alertBox.className = `alert ${type} active`;
+            
+            setTimeout(() => {
+                alertBox.classList.remove('active');
+            }, 5000);
+        }
+
+        // Scroll to complaint form
+        function scrollToComplaint() {
+            document.getElementById('complaintForm').scrollIntoView({ behavior: 'smooth' });
+        }
+    </script>
+</body>
+</html>

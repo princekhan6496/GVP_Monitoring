@@ -13,7 +13,7 @@ const crypto = require('crypto');
 require('dotenv').config();
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 5000;
 
 // =====================================================
 // DATABASE CONNECTION
@@ -1038,6 +1038,409 @@ app.get('/api/analytics/workers', authenticateToken, requireRole('admin'), async
         res.status(500).json({ error: 'Failed to load worker analytics' });
     }
 });
+
+
+// =====================================================
+// PUBLIC ROUTES (No Authentication Required)
+// =====================================================
+
+// Get public statistics
+app.get('/api/public/stats', async (req, res) => {
+    try {
+        const statsResult = await pool.query(`
+            SELECT 
+                (SELECT COUNT(*) FROM gvp WHERE is_active = TRUE) as total_gvps,
+                (SELECT COUNT(*) FROM gvp WHERE status = 'clean' AND is_active = TRUE) as clean_gvps,
+                (SELECT COUNT(*) FROM citizen_complaints) as total_complaints,
+                (SELECT COUNT(*) FROM citizen_complaints WHERE status = 'approved') as resolved_complaints
+        `);
+
+        res.json({ success: true, data: statsResult.rows[0] });
+    } catch (error) {
+        console.error('Public stats error:', error);
+        res.json({ success: true, data: { total_gvps: 0, clean_gvps: 0, total_complaints: 0, resolved_complaints: 0 } });
+    }
+});
+
+// Get public wards list
+app.get('/api/public/wards', async (req, res) => {
+    try {
+        const result = await pool.query(`
+            SELECT id, ward_number, ward_name, zone_name
+            FROM wards
+            WHERE is_active = TRUE
+            ORDER BY ward_number
+        `);
+
+        res.json({ success: true, data: result.rows });
+    } catch (error) {
+        console.error('Public wards error:', error);
+        res.status(500).json({ error: 'Failed to fetch wards' });
+    }
+});
+
+// Get recent public complaints (without sensitive data)
+app.get('/api/public/complaints/recent', async (req, res) => {
+    try {
+        const result = await pool.query(`
+            SELECT id, location_name, status, created_at
+            FROM citizen_complaints
+            WHERE status IN ('verified', 'approved')
+            ORDER BY created_at DESC
+            LIMIT 20
+        `);
+
+        res.json({ success: true, data: result.rows });
+    } catch (error) {
+        console.error('Recent complaints error:', error);
+        res.json({ success: true, data: [] });
+    }
+});
+
+// Send OTP for complaint verification
+app.post('/api/public/complaints/send-otp', async (req, res) => {
+    try {
+        const { phone } = req.body;
+
+        if (!phone || !/^[0-9]{10}$/.test(phone)) {
+            return res.status(400).json({ error: 'Invalid phone number' });
+        }
+
+        // Generate 6-digit OTP
+        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+        const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+
+        // Store OTP in database
+        await pool.query(`
+            INSERT INTO otp_verification (phone, otp, expires_at)
+            VALUES ($1, $2, $3)
+            ON CONFLICT (phone) 
+            DO UPDATE SET otp = $2, expires_at = $3, created_at = NOW()
+        `, [phone, otp, expiresAt]);
+
+        // In production, send SMS via Twilio/MSG91/etc
+        console.log(`📱 OTP for ${phone}: ${otp}`);
+
+        // For development, return OTP in response (REMOVE IN PRODUCTION)
+        res.json({ 
+            success: true, 
+            message: 'OTP sent successfully',
+            // Remove this in production:
+            dev_otp: process.env.NODE_ENV === 'development' ? otp : undefined
+        });
+    } catch (error) {
+        console.error('Send OTP error:', error);
+        res.status(500).json({ error: 'Failed to send OTP' });
+    }
+});
+
+// Submit citizen complaint with OTP verification
+app.post('/api/public/complaints', upload.array('photos', 3), async (req, res) => {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+
+        const {
+            citizen_name,
+            citizen_phone,
+            citizen_email,
+            location_name,
+            ward_id,
+            latitude,
+            longitude,
+            description,
+            otp
+        } = req.body;
+
+        // Validate required fields
+        if (!citizen_name || !citizen_phone || !location_name || !ward_id || !latitude || !longitude || !description || !otp) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Missing required fields' });
+        }
+
+        // Verify OTP
+        const otpResult = await client.query(`
+            SELECT * FROM otp_verification
+            WHERE phone = $1 AND otp = $2 AND expires_at > NOW()
+        `, [citizen_phone, otp]);
+
+        if (otpResult.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Invalid or expired OTP' });
+        }
+
+        // Create complaint
+        const complaintResult = await client.query(`
+            INSERT INTO citizen_complaints (
+                citizen_name, citizen_phone, citizen_email,
+                location_name, ward_id, latitude, longitude,
+                description, status, is_verified
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'verified', TRUE)
+            RETURNING *
+        `, [
+            citizen_name, citizen_phone, citizen_email,
+            location_name, ward_id, latitude, longitude,
+            description
+        ]);
+
+        const complaint = complaintResult.rows[0];
+
+        // Store photos if uploaded
+        if (req.files && req.files.length > 0) {
+            for (const file of req.files) {
+                await client.query(`
+                    INSERT INTO complaint_photos (complaint_id, file_path, file_name)
+                    VALUES ($1, $2, $3)
+                `, [complaint.id, file.path, file.filename]);
+            }
+        }
+
+        // Delete used OTP
+        await client.query('DELETE FROM otp_verification WHERE phone = $1', [citizen_phone]);
+
+        await client.query('COMMIT');
+
+        res.status(201).json({
+            success: true,
+            message: 'Complaint submitted successfully',
+            data: {
+                id: complaint.id,
+                tracking_id: complaint.id.substring(0, 8),
+                status: complaint.status
+            }
+        });
+    } catch (error) {
+        await client.query('ROLLBACK');
+        console.error('Submit complaint error:', error);
+        res.status(500).json({ error: 'Failed to submit complaint' });
+    } finally {
+        client.release();
+    }
+});
+
+// Get complaint status by tracking ID (public)
+app.get('/api/public/complaints/track/:trackingId', async (req, res) => {
+    try {
+        const { trackingId } = req.params;
+
+        const result = await pool.query(`
+            SELECT 
+                id,
+                location_name,
+                status,
+                created_at,
+                updated_at,
+                officer_notes,
+                CASE 
+                    WHEN status = 'pending' THEN 'Under Review'
+                    WHEN status = 'verified' THEN 'Verified - Pending Approval'
+                    WHEN status = 'approved' THEN 'Approved - GVP Created'
+                    WHEN status = 'rejected' THEN 'Rejected'
+                END as status_text
+            FROM citizen_complaints
+            WHERE id::text LIKE $1 || '%'
+            LIMIT 1
+        `, [trackingId]);
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: 'Complaint not found' });
+        }
+
+        res.json({ success: true, data: result.rows[0] });
+    } catch (error) {
+        console.error('Track complaint error:', error);
+        res.status(500).json({ error: 'Failed to fetch complaint status' });
+    }
+});
+
+// =====================================================
+// OFFICER ROUTES - Manage Citizen Complaints
+// =====================================================
+
+// Get complaints for officer's ward
+app.get('/api/complaints', authenticateToken, requireRole('officer', 'admin'), async (req, res) => {
+    try {
+        const { status, ward_id } = req.query;
+
+        let query = `
+            SELECT 
+                c.*,
+                w.ward_name,
+                w.zone_name,
+                (SELECT COUNT(*) FROM complaint_photos WHERE complaint_id = c.id) as photo_count
+            FROM citizen_complaints c
+            JOIN wards w ON c.ward_id = w.id
+            WHERE 1=1
+        `;
+
+        const params = [];
+        let paramIndex = 1;
+
+        // Officer can only see their ward's complaints
+        if (req.user.role === 'officer' && req.user.ward_id) {
+            query += ` AND c.ward_id = $${paramIndex}`;
+            params.push(req.user.ward_id);
+            paramIndex++;
+        } else if (ward_id) {
+            query += ` AND c.ward_id = $${paramIndex}`;
+            params.push(ward_id);
+            paramIndex++;
+        }
+
+        if (status) {
+            query += ` AND c.status = $${paramIndex}`;
+            params.push(status);
+            paramIndex++;
+        }
+
+        query += ' ORDER BY c.created_at DESC LIMIT 100';
+
+        const result = await pool.query(query, params);
+
+        res.json({ success: true, data: result.rows });
+    } catch (error) {
+        console.error('Fetch complaints error:', error);
+        res.status(500).json({ error: 'Failed to fetch complaints' });
+    }
+});
+
+// Get single complaint details
+app.get('/api/complaints/:id', authenticateToken, requireRole('officer', 'admin'), async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        const complaintResult = await pool.query(`
+            SELECT c.*, w.ward_name, w.zone_name
+            FROM citizen_complaints c
+            JOIN wards w ON c.ward_id = w.id
+            WHERE c.id = $1
+        `, [id]);
+
+        if (complaintResult.rows.length === 0) {
+            return res.status(404).json({ error: 'Complaint not found' });
+        }
+
+        const complaint = complaintResult.rows[0];
+
+        // Get photos
+        const photosResult = await pool.query(`
+            SELECT id, file_path, file_name, uploaded_at
+            FROM complaint_photos
+            WHERE complaint_id = $1
+        `, [id]);
+
+        complaint.photos = photosResult.rows;
+
+        res.json({ success: true, data: complaint });
+    } catch (error) {
+        console.error('Fetch complaint error:', error);
+        res.status(500).json({ error: 'Failed to fetch complaint' });
+    }
+});
+
+// Approve complaint and create GVP
+app.post('/api/complaints/:id/approve', authenticateToken, requireRole('officer', 'admin'), async (req, res) => {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+
+        const { id } = req.params;
+        const { gvp_code, assigned_worker_id, priority, notes } = req.body;
+
+        // Get complaint details
+        const complaintResult = await client.query(
+            'SELECT * FROM citizen_complaints WHERE id = $1',
+            [id]
+        );
+
+        if (complaintResult.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Complaint not found' });
+        }
+
+        const complaint = complaintResult.rows[0];
+
+        // Create GVP
+        const gvpResult = await client.query(`
+            INSERT INTO gvp (
+                gvp_code, ward_id, location_name, latitude, longitude,
+                gvp_type, assigned_worker_id, priority, status,
+                address, is_citizen_reported
+            )
+            VALUES ($1, $2, $3, $4, $5, 'citizen_reported', $6, $7, 'pending', $8, TRUE)
+            RETURNING *
+        `, [
+            gvp_code || `CR-${Date.now()}`,
+            complaint.ward_id,
+            complaint.location_name,
+            complaint.latitude,
+            complaint.longitude,
+            assigned_worker_id,
+            priority || 'medium',
+            complaint.description
+        ]);
+
+        const newGvp = gvpResult.rows[0];
+
+        // Update complaint status
+        await client.query(`
+            UPDATE citizen_complaints
+            SET status = 'approved', 
+                officer_notes = $1,
+                gvp_id = $2,
+                approved_by = $3,
+                approved_at = NOW()
+            WHERE id = $4
+        `, [notes, newGvp.id, req.user.id, id]);
+
+        // Create initial cleaning cycle
+        await client.query(`
+            INSERT INTO cleaning_cycle (gvp_id, cycle_number, start_date, end_date, expected_completion_date, worker_id)
+            VALUES ($1, 1, CURRENT_DATE, CURRENT_DATE + INTERVAL '2 days', CURRENT_DATE + INTERVAL '2 days', $2)
+        `, [newGvp.id, assigned_worker_id]);
+
+        await logAudit(req.user.id, 'approve_complaint', 'complaint', id, { gvp_id: newGvp.id }, req.ip);
+        await client.query('COMMIT');
+
+        res.json({
+            success: true,
+            message: 'Complaint approved and GVP created',
+            data: { complaint_id: id, gvp_id: newGvp.id }
+        });
+    } catch (error) {
+        await client.query('ROLLBACK');
+        console.error('Approve complaint error:', error);
+        res.status(500).json({ error: 'Failed to approve complaint' });
+    } finally {
+        client.release();
+    }
+});
+
+// Reject complaint
+app.post('/api/complaints/:id/reject', authenticateToken, requireRole('officer', 'admin'), async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { notes } = req.body;
+
+        await pool.query(`
+            UPDATE citizen_complaints
+            SET status = 'rejected',
+                officer_notes = $1,
+                approved_by = $2,
+                approved_at = NOW()
+            WHERE id = $3
+        `, [notes, req.user.id, id]);
+
+        await logAudit(req.user.id, 'reject_complaint', 'complaint', id, { notes }, req.ip);
+
+        res.json({ success: true, message: 'Complaint rejected' });
+    } catch (error) {
+        console.error('Reject complaint error:', error);
+        res.status(500).json({ error: 'Failed to reject complaint' });
+    }
+});
+
 
 // =====================================================
 // START SERVER

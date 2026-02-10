@@ -453,6 +453,11 @@
                 width: 100%;
             }
         }
+        #map {
+        height: 400px;
+        border-radius: 8px;
+        }
+
     </style>
 </head>
 <body>
@@ -475,6 +480,7 @@
         <div class="nav-tab active" onclick="switchTab('overview')">Overview</div>
         <div class="nav-tab" onclick="switchTab('users')">Users</div>
         <div class="nav-tab" onclick="switchTab('gvps')">GVPs</div>
+        <div class="nav-tab" onclick="switchTab('map')">Map View</div>
         <div class="nav-tab" onclick="switchTab('wards')">Wards</div>
         <div class="nav-tab" onclick="switchTab('analytics')">Analytics</div>
         <div class="nav-tab" onclick="switchTab('settings')">Settings</div>
@@ -601,7 +607,23 @@
                 </div>
             </div>
         </div>
-
+ <!-- Map Tab -->
+        <div id="tab-map" class="tab-content">
+            <div class="map-section">
+                <div class="map-header">
+                    <h2>📍 GVP Locations</h2>
+                    <div class="map-filters">
+                        <select id="mapStatusFilter" class="filter-select" onchange="updateMapMarkers()">
+                            <option value="all">All Status</option>
+                            <option value="clean">Clean</option>
+                            <option value="pending">Pending</option>
+                            <option value="overdue">Overdue</option>
+                        </select>
+                    </div>
+                </div>
+                <div id="map"></div>
+            </div>
+        </div>
         <!-- Wards Tab -->
         <div id="tab-wards" class="tab-content">
             <div class="section-card">
@@ -844,7 +866,8 @@
         let allWards = [];
         let adminMap = null;
         let mapMarker = null;
-
+        let map = null;
+        let markers = [];
         // Initialize
         document.addEventListener('DOMContentLoaded', () => {
             checkAuth();
@@ -1415,7 +1438,6 @@
             }
         }
 
-        // Switch tabs
         function switchTab(tabName) {
             document.querySelectorAll('.nav-tab').forEach(tab => tab.classList.remove('active'));
             event.target.classList.add('active');
@@ -1423,10 +1445,19 @@
             document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
             document.getElementById(`tab-${tabName}`).classList.add('active');
 
+            if (tabName === 'map' && !map) {
+                initMap();
+            }
+
+            if (tabName === 'analytics') {
+                loadAnalytics();
+            }
+
             if (tabName === 'audit') {
                 loadAuditLog();
-            }
-        }
+    }
+}
+
 
         // Logout
         function logout() {
@@ -1494,23 +1525,55 @@
         </div>
     `).join('');
 }
-        //trigger analytics load when analytics tab is clicked
-        function switchTab(tabName) {
-            document.querySelectorAll('.nav-tab').forEach(tab => tab.classList.remove('active'));
-            event.target.classList.add('active');
+ // Initialize map
+        function initMap() {
+            map = L.map('map').setView([18.5204, 73.8567], 13);
 
-            document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
-            document.getElementById(`tab-${tabName}`).classList.add('active');
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(map);
 
-            if (tabName === 'analytics') {
-                loadAnalytics();
-            }
-
-            if (tabName === 'audit') {
-                loadAuditLog();
-            }
+            updateMapMarkers();
         }
 
+        // Update map markers
+        function updateMapMarkers() {
+            if (!map) return;
+
+            // Clear existing markers
+            markers.forEach(marker => map.removeLayer(marker));
+            markers = [];
+
+            // Filter by status
+            const statusFilter = document.getElementById('mapStatusFilter').value;
+            const filteredGVPs = statusFilter === 'all'
+                ? allGVPs
+                : allGVPs.filter(gvp => gvp.status === statusFilter);
+
+            // Add markers
+            filteredGVPs.forEach(gvp => {
+                const color = gvp.status === 'clean' ? 'green' : 
+                             gvp.status === 'overdue' ? 'red' : 'orange';
+
+                const marker = L.circleMarker([gvp.latitude, gvp.longitude], {
+                    radius: 8,
+                    fillColor: color,
+                    color: '#fff',
+                    weight: 2,
+                    opacity: 1,
+                    fillOpacity: 0.8
+                }).addTo(map);
+
+                marker.bindPopup(`
+                    <strong>${gvp.gvp_code}</strong><br>
+                    ${gvp.location_name}<br>
+                    Status: ${gvp.status}<br>
+                    Worker: ${gvp.worker_name || 'Unassigned'}
+                `);
+
+                markers.push(marker);
+            });
+        }
     </script>
 </body>
 </html>
