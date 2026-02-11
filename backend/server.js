@@ -1305,6 +1305,59 @@ app.get('/api/complaints', authenticateToken, requireRole('officer', 'admin'), a
     }
 });
 
+// =====================================================
+// COMPLAINT MAP DATA
+// =====================================================
+
+app.get('/api/complaints/map', authenticateToken, requireRole('officer', 'admin'), async (req, res) => {
+    try {
+
+        let query = `
+            SELECT 
+                c.id,
+                c.location_name,
+                c.latitude,
+                c.longitude,
+                c.status,
+                c.created_at,
+                c.citizen_name,
+                w.ward_name,
+                (SELECT COUNT(*) FROM complaint_photos WHERE complaint_id = c.id) as photo_count
+            FROM citizen_complaints c
+            JOIN wards w ON c.ward_id = w.id
+            WHERE c.latitude IS NOT NULL 
+            AND c.longitude IS NOT NULL
+        `;
+
+        const params = [];
+        let paramIndex = 1;
+
+        // Officer can only see their ward complaints
+        if (req.user.role === 'officer' && req.user.ward_id) {
+            query += ` AND c.ward_id = $${paramIndex}`;
+            params.push(req.user.ward_id);
+            paramIndex++;
+        }
+
+        query += ` ORDER BY c.created_at DESC`;
+
+        const result = await pool.query(query, params);
+
+        res.json({
+            success: true,
+            data: result.rows
+        });
+
+    } catch (error) {
+        console.error('Complaint map error:', error);
+        res.status(500).json({
+            success: false,
+            error: 'Failed to fetch complaint map data'
+        });
+    }
+});
+
+
 // Get single complaint details
 app.get('/api/complaints/:id', authenticateToken, requireRole('officer', 'admin'), async (req, res) => {
     try {
@@ -1492,6 +1545,7 @@ app.get('/api/analytics/advanced', authenticateToken, requireRole('admin'), asyn
         res.status(500).json({ error: 'Failed to load advanced analytics' });
     }
 });
+
 
 
 // =====================================================

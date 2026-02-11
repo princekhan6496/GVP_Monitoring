@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin Dashboard - GVP Monitoring</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+
+
     <style>
         * {
             margin: 0;
@@ -457,6 +461,73 @@
         height: 400px;
         border-radius: 8px;
         }
+        /* ===============================
+        COMPLAINT MAP STYLING
+        =================================*/
+
+        .complaint-map-wrapper {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .map-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        .map-controls select {
+            padding: 8px 10px;
+            border-radius: 6px;
+            border: 1px solid #ddd;
+            font-size: 13px;
+        }
+
+        .map-stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 15px;
+        }
+
+        .map-stat-card {
+            background: white;
+            padding: 15px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+
+        .complaint-map-container {
+            display: flex;
+            gap: 20px;
+        }
+
+        /* Map left */
+        #complaintMap {
+            flex: 2;
+            border-radius: 10px;
+        }
+
+        /* Sidebar right */
+        .map-complaints-sidebar {
+            flex: 1;
+            background: white;
+            padding: 15px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            max-height: 600px;
+            overflow-y: auto;
+        }
+
+        /* Responsive */
+        @media (max-width: 900px) {
+            .complaint-map-container {
+                flex-direction: column;
+            }
+        }
+
 
     </style>
 </head>
@@ -481,6 +552,7 @@
         <div class="nav-tab" onclick="switchTab('users')">Users</div>
         <div class="nav-tab" onclick="switchTab('gvps')">GVPs</div>
         <div class="nav-tab" onclick="switchTab('map')">Map View</div>
+        <div class="nav-tab" onclick="switchTab('complaint-map')">Complaint Map</div>
         <div class="nav-tab" onclick="switchTab('wards')">Wards</div>
         <div class="nav-tab" onclick="switchTab('analytics')">Analytics</div>
         <div class="nav-tab" onclick="switchTab('settings')">Settings</div>
@@ -637,6 +709,78 @@
                         <p>Loading wards...</p>
                     </div>
                 </div>
+            </div>
+        </div>
+        <!-- Complaint Map Tab -->
+        <div id="tab-complaint-map" class="tab-content">
+
+            <div class="complaint-map-wrapper">
+
+                <div class="map-header">
+                    <div>
+                        <h2>🗺️ Citizen Complaints Map</h2>
+                        <p>View all reported garbage points from citizens on the map</p>
+                    </div>
+                    <div class="map-controls">
+                        <select id="complaintMapFilter" onchange="filterComplaintMap()">
+                            <option value="all">All Complaints</option>
+                            <option value="pending">Pending</option>
+                            <option value="verified">Verified</option>
+                            <option value="approved">Approved</option>
+                            <option value="rejected">Rejected</option>
+                        </select>
+
+                        <select id="wardMapFilter" onchange="filterComplaintMap()">
+                            <option value="all">All Wards</option>
+                        </select>
+
+                        <select id="dateMapFilter" onchange="filterComplaintMap()">
+                            <option value="7">Last 7 Days</option>
+                            <option value="30" selected>Last 30 Days</option>
+                            <option value="90">Last 90 Days</option>
+                            <option value="all">All Time</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Map Stats -->
+                <div class="map-stats-grid">
+                    <div class="map-stat-card">
+                        <div class="stat-value" id="mapTotalComplaints">0</div>
+                        <div class="stat-label">Total Complaints</div>
+                    </div>
+                    <div class="map-stat-card">
+                        <div class="stat-value" id="mapPendingComplaints">0</div>
+                        <div class="stat-label">Pending Review</div>
+                    </div>
+                    <div class="map-stat-card">
+                        <div class="stat-value" id="mapApprovedComplaints">0</div>
+                        <div class="stat-label">Approved</div>
+                    </div>
+                    <div class="map-stat-card">
+                        <div class="stat-value" id="mapRejectedComplaints">0</div>
+                        <div class="stat-label">Rejected</div>
+                    </div>
+                </div>
+
+                <!-- Map Container -->
+                <div class="complaint-map-container">
+                    <div id="complaintMap" style="height:600px;"></div>
+                </div>
+
+                <!-- Complaints List -->
+                <div class="map-complaints-sidebar">
+                    <h3>Complaints List</h3>
+                    <input type="text" id="complaintSearch" 
+                        placeholder="Search..." 
+                        onkeyup="searchComplaints()" 
+                        style="width:100%; padding:8px; margin:10px 0;">
+
+                    <div id="complaintsList">
+                        <div class="loading">Loading complaints...</div>
+                    </div>
+                </div>
+
             </div>
         </div>
 
@@ -876,6 +1020,7 @@
     </div>
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
     <script>
         // Configuration
         const API_BASE_URL = 'http://localhost:5000/api';
@@ -888,6 +1033,12 @@
         let mapMarker = null;
         let map = null;
         let markers = [];
+        let complaintMap = null;
+        let markerClusterGroup = null;
+        let allComplaints = [];
+        let filteredComplaints = [];
+        let selectedComplaintId = null;
+
         // Initialize
         document.addEventListener('DOMContentLoaded', () => {
             checkAuth();
@@ -1460,7 +1611,12 @@
 
         function switchTab(tabName) {
             document.querySelectorAll('.nav-tab').forEach(tab => tab.classList.remove('active'));
-            event.target.classList.add('active');
+            
+            document.querySelectorAll('.nav-tab').forEach(tab => {
+                if (tab.textContent.trim().toLowerCase().replace(/\s/g, '-') === tabName) {
+                    tab.classList.add('active');
+                }
+            });
 
             document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
             document.getElementById(`tab-${tabName}`).classList.add('active');
@@ -1469,14 +1625,18 @@
                 initMap();
             }
 
+            if (tabName === 'complaint-map') {
+                setTimeout(() => initComplaintMap(), 200);
+            }
+
             if (tabName === 'analytics') {
                 loadAnalytics();
             }
 
             if (tabName === 'audit') {
                 loadAuditLog();
-    }
-}
+            }
+        }
 
 
         // Logout
@@ -1684,7 +1844,166 @@
             });
         }
 
+        /* ================================
+        COMPLAINT MAP FUNCTIONALITY
+        ================================ */
+
+        function initComplaintMap() {
+            if (complaintMap) return;
+
+            complaintMap = L.map('complaintMap').setView([18.5204, 73.8567], 12);
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(complaintMap);
+
+            markerClusterGroup = L.markerClusterGroup();
+            complaintMap.addLayer(markerClusterGroup);
+
+            setTimeout(() => {
+                complaintMap.invalidateSize();
+            }, 300);
+
+            loadComplaintMapData();
+        }
+
+
+        async function loadComplaintMapData() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/complaints/map`, {
+                    headers: { Authorization: `Bearer ${authToken}` }
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    allComplaints = data.data;
+                } else {
+                    loadSampleComplaintData();
+                }
+
+            } catch (error) {
+                console.error('Complaint map API failed. Loading sample data.');
+                loadSampleComplaintData();
+            }
+
+            filterComplaintMap();
+        }
+
+        function loadSampleComplaintData() {
+            allComplaints = [
+                {
+                    id: '1',
+                    location_name: 'Market Area',
+                    ward_name: 'Ward 1',
+                    citizen_name: 'Rahul Sharma',
+                    latitude: 18.5204,
+                    longitude: 73.8567,
+                    status: 'pending',
+                    created_at: new Date(),
+                    photo_count: 2
+                },
+                {
+                    id: '2',
+                    location_name: 'Bus Stand',
+                    ward_name: 'Ward 2',
+                    citizen_name: 'Priya Patel',
+                    latitude: 18.522,
+                    longitude: 73.858,
+                    status: 'approved',
+                    created_at: new Date(),
+                    photo_count: 1
+                }
+            ];
+        }
+
+        function filterComplaintMap() {
+            const status = document.getElementById('complaintMapFilter').value;
+            const ward = document.getElementById('wardMapFilter').value;
+
+            filteredComplaints = allComplaints.filter(c => {
+                if (status !== 'all' && c.status !== status) return false;
+                if (ward !== 'all' && c.ward_name !== ward) return false;
+                return true;
+            });
+
+            updateComplaintMarkers();
+            updateComplaintStats();
+            updateComplaintsList();
+        }
+
+        function updateComplaintMarkers() {
+            if (!markerClusterGroup) return;
+
+            markerClusterGroup.clearLayers();
+
+            filteredComplaints.forEach(c => {
+                const color =
+                    c.status === 'approved' ? 'green' :
+                    c.status === 'rejected' ? 'red' :
+                    'orange';
+
+                const marker = L.circleMarker([c.latitude, c.longitude], {
+                    radius: 8,
+                    fillColor: color,
+                    color: '#fff',
+                    weight: 2,
+                    fillOpacity: 0.8
+                });
+
+                marker.bindPopup(`
+                    <strong>${c.location_name}</strong><br>
+                    Ward: ${c.ward_name}<br>
+                    Status: ${c.status}<br>
+                    Citizen: ${c.citizen_name}
+                `);
+
+                markerClusterGroup.addLayer(marker);
+            });
+        }
+
+        function updateComplaintStats() {
+            document.getElementById('mapTotalComplaints').textContent = filteredComplaints.length;
+            document.getElementById('mapPendingComplaints').textContent =
+                filteredComplaints.filter(c => c.status === 'pending').length;
+            document.getElementById('mapApprovedComplaints').textContent =
+                filteredComplaints.filter(c => c.status === 'approved').length;
+            document.getElementById('mapRejectedComplaints').textContent =
+                filteredComplaints.filter(c => c.status === 'rejected').length;
+        }
+
+        function updateComplaintsList() {
+            const container = document.getElementById('complaintsList');
+
+            if (!filteredComplaints.length) {
+                container.innerHTML = '<p style="text-align:center;">No complaints found</p>';
+                return;
+            }
+
+            container.innerHTML = filteredComplaints.map(c => `
+                <div style="padding:10px; border-bottom:1px solid #eee;">
+                    <strong>${c.location_name}</strong><br>
+                    <small>${c.ward_name}</small><br>
+                    <span>${c.status}</span>
+                </div>
+            `).join('');
+        }
+
+        function searchComplaints() {
+            const search = document.getElementById('complaintSearch').value.toLowerCase();
+
+            filteredComplaints = allComplaints.filter(c =>
+                c.location_name.toLowerCase().includes(search) ||
+                c.citizen_name.toLowerCase().includes(search)
+            );
+
+            updateComplaintMarkers();
+            updateComplaintStats();
+            updateComplaintsList();
+        }
+
     </script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+        
 </body>
 </html>
