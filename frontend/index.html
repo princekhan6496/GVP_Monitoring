@@ -387,29 +387,29 @@
 
     <!-- Hero Section -->
     <div class="hero">
-        <h2>🌟 Keeping Nagpur Clean Together</h2>
+        <h2> Keeping Nagpur Clean Together</h2>
         <p>Report garbage vulnerable points in your area and help us maintain a cleaner city</p>
     </div>
 
     <!-- Stats Section -->
     <div class="stats">
         <div class="stat-card">
-            <div class="stat-icon">📍</div>
+            <div class="stat-icon">•</div>
             <div class="stat-number" id="totalGVPs">-</div>
             <div class="stat-label">Active GVPs</div>
         </div>
         <div class="stat-card">
-            <div class="stat-icon">✅</div>
+            <div class="stat-icon">✔</div>
             <div class="stat-number" id="cleanGVPs">-</div>
             <div class="stat-label">Clean Points</div>
         </div>
         <div class="stat-card">
-            <div class="stat-icon">📝</div>
+            <div class="stat-icon">✎</div>
             <div class="stat-number" id="totalComplaints">-</div>
             <div class="stat-label">Citizen Reports</div>
         </div>
         <div class="stat-card">
-            <div class="stat-icon">🎯</div>
+            <div class="stat-icon">◎</div>
             <div class="stat-number" id="resolvedComplaints">-</div>
             <div class="stat-label">Resolved Issues</div>
         </div>
@@ -419,7 +419,7 @@
     <div class="main-content">
         <!-- Complaint Form -->
         <div class="content-card" style="grid-column: 1 / -1; max-width: 800px; margin: 0 auto;">
-            <h3>📢 Report a New Garbage Point</h3>
+            <h3>⚑ Report a New Garbage Point</h3>
             
             <div id="alertBox" class="alert"></div>
 
@@ -445,14 +445,19 @@
                 </div>
 
                 <div class="form-group">
-                    <label>Select Ward *</label>
+                    <label>Select Zone *</label>
                     <select id="wardSelect" required>
-                        <option value="">-- Select Ward --</option>
+                        <option value="">-- Select Zone --</option>
                     </select>
                 </div>
 
                 <div class="form-group">
                     <label>Select Location on Map *</label>
+                <button type="button" class="btn btn-secondary" 
+                        style="margin-bottom: 0.5rem;"
+                        onclick="getCurrentLocation()">
+                    📍 Use My Current Location
+                </button>
                     <div id="map" class="map-container"></div>
                     <p class="map-hint">📍 Click on the map to mark the exact location</p>
                     <input type="hidden" id="latitude" required>
@@ -753,6 +758,48 @@
         function scrollToComplaint() {
             document.getElementById('complaintForm').scrollIntoView({ behavior: 'smooth' });
         }
+        function getCurrentLocation() {
+                if (!navigator.geolocation) {
+                    showAlert('Geolocation is not supported by your browser', 'error');
+                    return;
+                }
+
+                showAlert('Getting your location...', 'success');
+
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        const lat = position.coords.latitude;
+                        const lng = position.coords.longitude;
+
+                        // Set map view to user location
+                        map.setView([lat, lng], 17);
+
+                        // Remove old marker if exists
+                        if (marker) {
+                            map.removeLayer(marker);
+                        }
+
+                        // Add new marker
+                        marker = L.marker([lat, lng]).addTo(map);
+
+                        // Fill hidden inputs
+                        document.getElementById('latitude').value = lat.toFixed(6);
+                        document.getElementById('longitude').value = lng.toFixed(6);
+
+                        showAlert('Location detected successfully!', 'success');
+                    },
+                    (error) => {
+                        showAlert('Unable to retrieve your location. Please allow location access.', 'error');
+                        console.error(error);
+                    },
+                    {
+                        enableHighAccuracy: true,
+                        timeout: 10000,
+                        maximumAge: 0
+                    }
+                );
+            }
+
     </script>
 </body>
 </html>
