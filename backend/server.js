@@ -1441,6 +1441,58 @@ app.post('/api/complaints/:id/reject', authenticateToken, requireRole('officer',
     }
 });
 
+// Advanced analytics for charts
+app.get('/api/analytics/advanced', authenticateToken, requireRole('admin'), async (req, res) => {
+    try {
+
+        // Ward performance
+        const wardPerformance = await pool.query(`
+            SELECT 
+                w.ward_name as ward,
+                ROUND(AVG(ar.cleaning_effectiveness),2) as performance
+            FROM wards w
+            LEFT JOIN gvp g ON w.id = g.ward_id
+            LEFT JOIN analysis_result ar ON g.id = ar.gvp_id
+            WHERE w.is_active = TRUE
+            GROUP BY w.id, w.ward_name
+            ORDER BY performance DESC NULLS LAST
+            LIMIT 10
+        `);
+
+        // Complaint status
+        const complaintStatus = await pool.query(`
+            SELECT status, COUNT(*) as count
+            FROM citizen_complaints
+            GROUP BY status
+        `);
+
+        // Trend timeline (last 30 days)
+        const trendTimeline = await pool.query(`
+            SELECT 
+                TO_CHAR(DATE_TRUNC('week', analysis_date), 'DD Mon') as date,
+                COUNT(CASE WHEN trend_status = 'improving' THEN 1 END) as improving,
+                COUNT(CASE WHEN trend_status = 'worsening' THEN 1 END) as worsening
+            FROM analysis_result
+            WHERE analysis_date >= CURRENT_DATE - INTERVAL '30 days'
+            GROUP BY DATE_TRUNC('week', analysis_date)
+            ORDER BY DATE_TRUNC('week', analysis_date)
+        `);
+
+        res.json({
+            success: true,
+            data: {
+                ward_performance: wardPerformance.rows,
+                complaint_status: complaintStatus.rows,
+                trend_timeline: trendTimeline.rows
+            }
+        });
+
+    } catch (error) {
+        console.error('Advanced analytics error:', error);
+        res.status(500).json({ error: 'Failed to load advanced analytics' });
+    }
+});
+
 
 // =====================================================
 // START SERVER

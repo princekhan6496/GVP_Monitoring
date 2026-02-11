@@ -620,4 +620,107 @@ router.get('/audit', authenticateToken, requireRole('admin'), async (req, res) =
     }
 });
 
+// Get compliance summary
+router.get('/analytics/compliance', authenticateToken, requireRole('admin'), async (req, res) => {
+    try {
+        const result = await pool.query(`
+            SELECT 
+                COUNT(*) as total_cycles,
+                COUNT(CASE WHEN compliance_percentage >= 90 THEN 1 END) as excellent,
+                COUNT(CASE WHEN compliance_percentage BETWEEN 70 AND 89 THEN 1 END) as good,
+                COUNT(CASE WHEN compliance_percentage BETWEEN 50 AND 69 THEN 1 END) as fair,
+                COUNT(CASE WHEN compliance_percentage < 50 THEN 1 END) as poor
+            FROM (
+                SELECT 
+                    ROUND(100.0 * COUNT(CASE WHEN cc.status = 'completed' THEN 1 END) /
+                          NULLIF(COUNT(cc.id),0),2) as compliance_percentage
+                FROM cleaning_cycle cc
+                GROUP BY cc.gvp_id
+            ) sub
+        `);
+
+        res.json({ success: true, data: result.rows[0] });
+    } catch (error) {
+        console.error('Compliance analytics error:', error);
+        res.status(500).json({ error: 'Failed to load compliance analytics' });
+    }
+});
+
+// Get worker analytics
+router.get('/analytics/workers', authenticateToken, requireRole('admin'), async (req, res) => {
+    try {
+        const result = await pool.query(`
+            SELECT 
+                u.full_name,
+                COUNT(cc.id) as total_cycles,
+                ROUND(AVG(ar.cleaning_effectiveness),2) as avg_effectiveness
+            FROM users u
+            LEFT JOIN cleaning_cycle cc ON u.id = cc.worker_id
+            LEFT JOIN analysis_result ar ON cc.id = ar.cycle_id
+            WHERE u.role = 'field_worker'
+            GROUP BY u.id, u.full_name
+            ORDER BY avg_effectiveness DESC NULLS LAST
+            LIMIT 10
+        `);
+
+        res.json({ success: true, data: result.rows });
+    } catch (error) {
+        console.error('Worker analytics error:', error);
+        res.status(500).json({ error: 'Failed to load worker analytics' });
+    }
+});
+
+// Advanced analytics for charts
+router.get('/analytics/advanced', authenticateToken, requireRole('admin'), async (req, res) => {
+    try {
+
+        // Ward performance
+        const wardPerformance = await pool.query(`
+            SELECT 
+                w.ward_name as ward,
+                ROUND(AVG(ar.cleaning_effectiveness),2) as performance
+            FROM wards w
+            LEFT JOIN gvp g ON w.id = g.ward_id
+            LEFT JOIN analysis_result ar ON g.id = ar.gvp_id
+            WHERE w.is_active = TRUE
+            GROUP BY w.id, w.ward_name
+            ORDER BY performance DESC NULLS LAST
+            LIMIT 10
+        `);
+
+        // Complaint status
+        const complaintStatus = await pool.query(`
+            SELECT status, COUNT(*) as count
+            FROM citizen_complaints
+            GROUP BY status
+        `);
+
+        // Trend timeline (last 4 weeks)
+        const trendTimeline = await pool.query(`
+            SELECT 
+                TO_CHAR(DATE_TRUNC('week', analysis_date), 'DD Mon') as date,
+                COUNT(CASE WHEN trend_status = 'improving' THEN 1 END) as improving,
+                COUNT(CASE WHEN trend_status = 'worsening' THEN 1 END) as worsening
+            FROM analysis_result
+            WHERE analysis_date >= CURRENT_DATE - INTERVAL '30 days'
+            GROUP BY DATE_TRUNC('week', analysis_date)
+            ORDER BY DATE_TRUNC('week', analysis_date)
+        `);
+
+        res.json({
+            success: true,
+            data: {
+                ward_performance: wardPerformance.rows,
+                complaint_status: complaintStatus.rows,
+                trend_timeline: trendTimeline.rows
+            }
+        });
+
+    } catch (error) {
+        console.error('Advanced analytics error:', error);
+        res.status(500).json({ error: 'Failed to load advanced analytics' });
+    }
+});
+
+
 module.exports = router;

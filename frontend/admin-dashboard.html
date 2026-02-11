@@ -643,8 +643,9 @@
         <!-- Analytics Tab -->
         <div id="tab-analytics" class="tab-content">
             <div class="section-card">
-                <h2 style="margin-bottom: 20px;">System Analytics</h2>
-                
+                <h2 style="margin-bottom: 20px;">📊 System Analytics</h2>
+
+                <!-- OLD ANALYTICS -->
                 <div class="chart-grid">
                     <div class="chart-card">
                         <h3>Compliance Report</h3>
@@ -655,9 +656,28 @@
                         <div id="workerPerformance">Loading...</div>
                     </div>
                 </div>
+
+                <hr style="margin:40px 0;">
+
+                <!-- NEW CHARTS -->
+                <div class="chart-grid">
+                    <div class="chart-card">
+                        <h3>Ward Performance Chart</h3>
+                        <canvas id="wardPerformanceChart"></canvas>
+                    </div>
+
+                    <div class="chart-card">
+                        <h3>Complaint Status</h3>
+                        <canvas id="complaintStatusChart"></canvas>
+                    </div>
+
+                    <div class="chart-card">
+                        <h3>Trend Timeline</h3>
+                        <canvas id="trendTimelineChart"></canvas>
+                    </div>
+                </div>
             </div>
         </div>
-
         <!-- Settings Tab -->
         <div id="tab-settings" class="tab-content">
             <div class="section-card">
@@ -1474,32 +1494,47 @@
             const date = new Date(dateString);
             return date.toLocaleString('en-IN');
         }
-        //analytics
+                //analytics
         async function loadAnalytics() {
-    try {
-        const [complianceRes, workerRes] = await Promise.all([
-            fetch(`${API_BASE_URL}/analytics/compliance`, {
-                headers: { Authorization: `Bearer ${authToken}` }
-            }),
-            fetch(`${API_BASE_URL}/analytics/workers`, {
-                headers: { Authorization: `Bearer ${authToken}` }
-            })
-        ]);
+            try {
+                const [complianceRes, workerRes] = await Promise.all([
+                    fetch(`${API_BASE_URL}/analytics/compliance`, {
+                        headers: { Authorization: `Bearer ${authToken}` }
+                    }),
+                    fetch(`${API_BASE_URL}/analytics/workers`, {
+                        headers: { Authorization: `Bearer ${authToken}` }
+                    })
+                ]);
 
-        const complianceData = await complianceRes.json();
-        const workerData = await workerRes.json();
+                const complianceData = await complianceRes.json();
+                const workerData = await workerRes.json();
 
-        if (complianceData.success) {
-            displayComplianceReport(complianceData.data);
+                if (complianceData.success) {
+                    displayComplianceReport(complianceData.data);
+                }
+
+                if (workerData.success) {
+                    displayWorkerPerformance(workerData.data);
+                }
+
+                // 🔥 Load advanced analytics for charts
+                const advancedRes = await fetch(`${API_BASE_URL}/analytics/advanced?range=30`, {
+                    headers: { Authorization: `Bearer ${authToken}` }
+                });
+
+                const advancedData = await advancedRes.json();
+
+                if (advancedData.success) {
+                    createWardPerformanceChart(advancedData.data.ward_performance);
+                    createComplaintStatusChart(advancedData.data.complaint_status);
+                    createTrendTimelineChart(advancedData.data.trend_timeline);
+                }
+
+            } catch (error) {
+                console.error('Analytics load error:', error);
+            }
         }
 
-        if (workerData.success) {
-            displayWorkerPerformance(workerData.data);
-        }
-    } catch (error) {
-        console.error('Analytics load error:', error);
-    }
-}
         //compliance report
         function displayComplianceReport(data) {
     document.getElementById('complianceReport').innerHTML = `
@@ -1574,6 +1609,82 @@
                 markers.push(marker);
             });
         }
+        let charts = {};
+
+        function createWardPerformanceChart(data) {
+            const ctx = document.getElementById('wardPerformanceChart');
+            if (!ctx) return;
+
+            if (charts.wardPerformance) charts.wardPerformance.destroy();
+
+            charts.wardPerformance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: data.map(d => d.ward),
+                    datasets: [{
+                        label: 'Performance %',
+                        data: data.map(d => d.performance),
+                        backgroundColor: '#667eea'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: {
+                        y: { beginAtZero: true, max: 100 }
+                    }
+                }
+            });
+        }
+
+        function createComplaintStatusChart(data) {
+            const ctx = document.getElementById('complaintStatusChart');
+            if (!ctx) return;
+
+            if (charts.complaintStatus) charts.complaintStatus.destroy();
+
+            charts.complaintStatus = new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: data.map(d => d.status),
+                    datasets: [{
+                        data: data.map(d => d.count),
+                        backgroundColor: ['#4caf50','#2196f3','#ff9800','#f44336']
+                    }]
+                },
+                options: { responsive: true }
+            });
+        }
+
+        function createTrendTimelineChart(data) {
+            const ctx = document.getElementById('trendTimelineChart');
+            if (!ctx) return;
+
+            if (charts.trendTimeline) charts.trendTimeline.destroy();
+
+            charts.trendTimeline = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: data.map(d => d.date),
+                    datasets: [
+                        {
+                            label: 'Improving',
+                            data: data.map(d => d.improving),
+                            borderColor: '#4caf50',
+                            fill: false
+                        },
+                        {
+                            label: 'Worsening',
+                            data: data.map(d => d.worsening),
+                            borderColor: '#f44336',
+                            fill: false
+                        }
+                    ]
+                },
+                options: { responsive: true }
+            });
+        }
+
     </script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 </body>
 </html>
