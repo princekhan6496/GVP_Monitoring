@@ -1546,7 +1546,369 @@ app.get('/api/analytics/advanced', authenticateToken, requireRole('admin'), asyn
     }
 });
 
+// =====================================================
+// CONTRACTOR PORTAL ROUTES
+// Add these routes to server-complete.js
+// =====================================================
 
+// Middleware to check contractor role
+const requireContractor = (req, res, next) => {
+    if (req.user.role !== 'contractor') {
+        return res.status(403).json({ error: 'Contractor access required' });
+    }
+    next();
+};
+
+// =====================================================
+// CONTRACTOR TASK MANAGEMENT
+// =====================================================
+
+// Get all tasks assigned to contractor
+app.get('/api/contractor/tasks', authenticateToken, requireContractor, async (req, res) => {
+    try {
+        const result = await pool.query(`
+            SELECT 
+                cc.id,
+                cc.location_name,
+                cc.latitude,
+                cc.longitude,
+                cc.description,
+                cc.created_at,
+                cc.contractor_id,
+                cc.contractor_status,
+                cc.contractor_started_at,
+                cc.contractor_completed_at,
+                cc.completion_notes,
+                w.ward_name,
+                w.zone_name,
+                (SELECT COUNT(*) FROM complaint_photos WHERE complaint_id = cc.id) as photo_count,
+                (SELECT file_path FROM complaint_photos WHERE complaint_id = cc.id LIMIT 1) as complaint_photo
+            FROM citizen_complaints cc
+            JOIN wards w ON cc.ward_id = w.id
+            WHERE cc.contractor_id = $1
+            AND cc.status = 'approved'
+            ORDER BY 
+                CASE cc.contractor_status
+                    WHEN 'assigned' THEN 1
+                    WHEN 'in_progress' THEN 2
+                    WHEN 'completed' THEN 3
+                    WHEN 'verified' THEN 4
+                END,
+                cc.created_at DESC
+        `, [req.user.id]);
+
+        res.json({ success: true, data: result.rows });
+    } catch (error) {
+        console.error('Contractor tasks error:', error);
+        res.status(500).json({ error: 'Failed to fetch tasks' });
+    }
+});
+
+// Get single task details
+app.get('/api/contractor/tasks/:id', authenticateToken, requireContractor, async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        // Get task details
+        const taskResult = await pool.query(`
+            SELECT 
+                cc.id,
+                cc.location_name,
+                cc.latitude,
+                cc.longitude,
+                cc.description,
+                cc.created_at,
+                cc.contractor_status,
+                cc.contractor_started_at,
+                cc.contractor_completed_at,
+                cc.completion_notes,
+                w.ward_name,
+                w.zone_name
+            FROM citizen_complaints cc
+            JOIN wards w ON cc.ward_id = w.id
+            WHERE cc.id = $1 AND cc.contractor_id = $2
+        `, [id, req.user.id]);
+
+        if (taskResult.rows.length === 0) {
+            return res.status(404).json({ error: 'Task not found' });
+        }
+
+        const task = taskResult.rows[0];
+
+        // Get complaint photos (citizen uploaded)
+        const photosResult = await pool.query(`
+            SELECT id, file_path, file_name, uploaded_at
+            FROM complaint_photos
+            WHERE complaint_id = $1
+            ORDER BY uploaded_at
+        `, [id]);
+
+        task.photos = photosResult.rows;
+
+        // Get completion photos (contractor uploaded)
+        const completionPhotosResult = await pool.query(`
+            SELECT id, file_path, file_name, uploaded_at
+            FROM contractor_completion_photos
+            WHERE complaint_id = $1
+            ORDER BY uploaded_at
+        `, [id]);
+
+        task.completion_photos = completionPhotosResult.rows;
+
+        res.json({ success: true, data: task });
+    } catch (error) {
+        console.error('Contractor task details error:', error);
+        res.status(500).json({ error: 'Failed to fetch task details' });
+    }
+});
+
+// Start task
+app.post('/api/contractor/tasks/:id/start', authenticateToken, requireContractor, async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        const result = await pool.query(`
+            UPDATE citizen_complaints
+            SET contractor_status = 'in_progress',
+                contractor_started_at = NOW()
+            WHERE id = $1 AND contractor_id = $2 AND contractor_status = 'assigned'
+            RETURNING id
+        `, [id, req.user.id]);
+
+        if (result.rows.length === 0) {
+            return res.status(400).json({ error: 'Task not found or already started' });
+        }
+
+        await logAudit(req.user.id, 'start_contractor_task', 'complaint', id, null, req.ip);
+
+        res.json({ success: true, message: 'Task started' });
+    } catch (error) {
+        console.error('Start task error:', error);
+        res.status(500).json({ error: 'Failed to start task' });
+    }
+});
+
+// Complete task with photos
+app.post('/api/contractor/tasks/:id/complete', authenticateToken, requireContractor, 
+    upload.array('photos', 5), async (req, res) => {
+    
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+
+        const { id } = req.params;
+        const { notes } = req.body;
+
+        if (!req.files || req.files.length < 2) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'At least 2 photos required' });
+        }
+
+        if (!notes) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Completion notes required' });
+        }
+
+        // Update complaint status
+        const updateResult = await client.query(`
+            UPDATE citizen_complaints
+            SET contractor_status = 'completed',
+                contractor_completed_at = NOW(),
+                completion_notes = $1
+            WHERE id = $2 AND contractor_id = $3 
+            AND contractor_status IN ('assigned', 'in_progress')
+            RETURNING id
+        `, [notes, id, req.user.id]);
+
+        if (updateResult.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Task not found or invalid status' });
+        }
+
+        // Save completion photos
+        for (const file of req.files) {
+            await client.query(`
+                INSERT INTO contractor_completion_photos (complaint_id, file_path, file_name, uploaded_by)
+                VALUES ($1, $2, $3, $4)
+            `, [id, file.path, file.filename, req.user.id]);
+        }
+
+        await logAudit(req.user.id, 'complete_contractor_task', 'complaint', id, 
+                      { photo_count: req.files.length }, req.ip);
+
+        await client.query('COMMIT');
+
+        res.json({ 
+            success: true, 
+            message: 'Task completed. Awaiting officer verification.' 
+        });
+    } catch (error) {
+        await client.query('ROLLBACK');
+        console.error('Complete task error:', error);
+        res.status(500).json({ error: 'Failed to complete task' });
+    } finally {
+        client.release();
+    }
+});
+
+// =====================================================
+// OFFICER ROUTES - Verify Contractor Work
+// =====================================================
+
+// Get completed tasks awaiting verification
+app.get('/api/officer/contractor-tasks', authenticateToken, requireRole('officer', 'admin'), async (req, res) => {
+    try {
+        let query = `
+            SELECT 
+                cc.id,
+                cc.location_name,
+                cc.latitude,
+                cc.longitude,
+                cc.description,
+                cc.contractor_status,
+                cc.contractor_completed_at,
+                cc.completion_notes,
+                w.ward_name,
+                u.full_name as contractor_name,
+                (SELECT COUNT(*) FROM contractor_completion_photos WHERE complaint_id = cc.id) as completion_photo_count
+            FROM citizen_complaints cc
+            JOIN wards w ON cc.ward_id = w.id
+            LEFT JOIN users u ON cc.contractor_id = u.id
+            WHERE cc.contractor_status = 'completed'
+        `;
+
+        const params = [];
+        let paramIndex = 1;
+
+        // Officers see only their ward
+        if (req.user.role === 'officer' && req.user.ward_id) {
+            query += ` AND cc.ward_id = $${paramIndex}`;
+            params.push(req.user.ward_id);
+            paramIndex++;
+        }
+
+        query += ' ORDER BY cc.contractor_completed_at DESC';
+
+        const result = await pool.query(query, params);
+
+        res.json({ success: true, data: result.rows });
+    } catch (error) {
+        console.error('Officer contractor tasks error:', error);
+        res.status(500).json({ error: 'Failed to fetch contractor tasks' });
+    }
+});
+
+// Verify and close contractor task
+app.post('/api/officer/contractor-tasks/:id/verify', authenticateToken, requireRole('officer', 'admin'), async (req, res) => {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+
+        const { id } = req.params;
+        const { verified, officer_notes } = req.body;
+
+        if (verified) {
+            // Mark as verified and close
+            await client.query(`
+                UPDATE citizen_complaints
+                SET contractor_status = 'verified',
+                    status = 'closed',
+                    officer_verification_notes = $1,
+                    verified_by = $2,
+                    verified_at = NOW()
+                WHERE id = $3
+            `, [officer_notes, req.user.id, id]);
+
+            await logAudit(req.user.id, 'verify_contractor_work', 'complaint', id, 
+                          { action: 'approved' }, req.ip);
+
+            await client.query('COMMIT');
+
+            res.json({ success: true, message: 'Work verified and complaint closed' });
+        } else {
+            // Reject - send back to contractor
+            await client.query(`
+                UPDATE citizen_complaints
+                SET contractor_status = 'assigned',
+                    contractor_completed_at = NULL,
+                    completion_notes = NULL,
+                    officer_verification_notes = $1
+                WHERE id = $2
+            `, [officer_notes, id]);
+
+            // Delete completion photos
+            await client.query(`
+                DELETE FROM contractor_completion_photos WHERE complaint_id = $1
+            `, [id]);
+
+            await logAudit(req.user.id, 'reject_contractor_work', 'complaint', id, 
+                          { reason: officer_notes }, req.ip);
+
+            await client.query('COMMIT');
+
+            res.json({ success: true, message: 'Work rejected. Task reassigned to contractor.' });
+        }
+    } catch (error) {
+        await client.query('ROLLBACK');
+        console.error('Verify contractor work error:', error);
+        res.status(500).json({ error: 'Failed to verify work' });
+    } finally {
+        client.release();
+    }
+});
+
+// =====================================================
+// ADMIN ROUTES - Assign Complaints to Contractors
+// =====================================================
+
+// Assign approved complaint to contractor
+app.post('/api/complaints/:id/assign-contractor', authenticateToken, requireRole('officer', 'admin'), async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { contractor_id } = req.body;
+
+        if (!contractor_id) {
+            return res.status(400).json({ error: 'Contractor ID required' });
+        }
+
+        const result = await pool.query(`
+            UPDATE citizen_complaints
+            SET contractor_id = $1,
+                contractor_status = 'assigned',
+                contractor_assigned_at = NOW(),
+                status = 'approved'
+            WHERE id = $2
+            RETURNING id
+        `, [contractor_id, id]);
+
+        if (result.rows.length === 0) {
+            return res.status(400).json({ error: 'Complaint not found' });
+        }
+
+        res.json({ success: true, message: 'Complaint approved and assigned' });
+
+    } catch (error) {
+        res.status(500).json({ error: 'Failed to assign contractor' });
+    }
+});
+
+
+// Get list of contractors
+app.get('/api/contractors', authenticateToken, requireRole('officer', 'admin'), async (req, res) => {
+    try {
+        const result = await pool.query(`
+            SELECT id, username, full_name, phone, email, is_active
+            FROM users
+            WHERE role = 'contractor' AND is_active = TRUE
+            ORDER BY full_name
+        `);
+
+        res.json({ success: true, data: result.rows });
+    } catch (error) {
+        console.error('Fetch contractors error:', error);
+        res.status(500).json({ error: 'Failed to fetch contractors' });
+    }
+});
 
 // =====================================================
 // START SERVER

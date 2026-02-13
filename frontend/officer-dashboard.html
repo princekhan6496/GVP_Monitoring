@@ -763,10 +763,12 @@
         let map = null;
         let markers = [];
         let dashboardData = null;
+        let contractorList = [];
 
         // Initialize
         document.addEventListener('DOMContentLoaded', () => {
             checkAuth();
+            loadContractors();
             loadDashboard();
         });
         //helper
@@ -778,6 +780,7 @@
         // Check authentication
         function checkAuth() {
             authToken = localStorage.getItem('auth_token');
+            console.log("Officer token:", authToken);
             const userData = localStorage.getItem('user_data');
 
             if (!authToken || !userData) {
@@ -1261,19 +1264,251 @@
         }
 
         async function viewComplaintDetails(id) {
-            const res = await fetch(`${API_BASE_URL}/complaints/${id}`, {
-                headers: { Authorization: `Bearer ${authToken}` }
-            });
-            const data = await res.json();
-            if (data.success) {
-                document.getElementById('complaintDetails').innerHTML =
-                    `<pre>${JSON.stringify(data.data, null, 2)}</pre>`;
+            try {
+
+                const res = await fetch(`${API_BASE_URL}/complaints/${id}`, {
+                    headers: { Authorization: `Bearer ${authToken}` }
+                });
+
+                const data = await res.json();
+
+                if (!data.success) {
+                    alert("Failed to load complaint details");
+                    return;
+                }
+
+                const c = data.data;
+
+                document.getElementById('complaintDetails').innerHTML = `
+                    <div class="detail-row">
+                        <span class="detail-label">Citizen Name:</span>
+                        <span class="detail-value">${c.citizen_name || 'N/A'}</span>
+                    </div>
+
+                    <div class="detail-row">
+                        <span class="detail-label">Phone:</span>
+                        <span class="detail-value">${c.citizen_phone || 'N/A'}</span>
+                    </div>
+
+                    <div class="detail-row">
+                        <span class="detail-label">Email:</span>
+                        <span class="detail-value">${c.citizen_email || 'N/A'}</span>
+                    </div>
+
+                    <div class="detail-row">
+                        <span class="detail-label">Ward:</span>
+                        <span class="detail-value">${c.ward_name}</span>
+                    </div>
+
+                    <div class="detail-row">
+                        <span class="detail-label">Location:</span>
+                        <span class="detail-value">${c.location_name}</span>
+                    </div>
+
+                    <div class="detail-row">
+                        <span class="detail-label">Description:</span>
+                        <span class="detail-value">${c.description}</span>
+                    </div>
+
+                    <div class="detail-row">
+                        <span class="detail-label">Complaint Status:</span>
+                        <span class="detail-value">${c.status}</span>
+                    </div>
+
+                    ${c.contractor_status ? `
+                        <div class="detail-row">
+                            <span class="detail-label">Contractor Status:</span>
+                            <span class="detail-value">${c.contractor_status}</span>
+                        </div>
+                    ` : ''}
+
+                    ${c.photos && c.photos.length > 0 ? `
+                        <h3 style="margin-top:20px;">Complaint Photos</h3>
+                        <div class="photo-grid">
+                            ${c.photos.map(p => `
+                                <img src="${API_BASE_URL.replace('/api','')}/${p.file_path}" 
+                                    class="photo-img"
+                                    onclick="window.open(this.src, '_blank')">
+                            `).join('')}
+                        </div>
+                    ` : ''}
+
+                    ${c.contractor_status === 'completed' ? `
+                        <h3 style="margin-top:20px;">Contractor Completion Photos</h3>
+                        <div id="completionPhotosSection"></div>
+                    ` : ''}
+
+                    <div style="margin-top:30px;">
+
+                        ${c.status === 'verified' ? `
+                            <h3>Assign Contractor</h3>
+
+                            <select id="contractorSelect"
+                                    style="width:100%; padding:10px; margin-top:8px;">
+                                <option value="">-- Select Contractor --</option>
+                                ${contractorList.map(con => `
+                                    <option value="${con.id}">
+                                        ${con.full_name}
+                                    </option>
+                                `).join('')}
+                            </select>
+
+                            <textarea id="approvalNotes"
+                                placeholder="Optional notes..."
+                                style="width:100%; margin-top:10px; padding:10px;">
+                            </textarea>
+
+                            <div style="margin-top:15px; display:flex; gap:10px;">
+                                <button class="btn-view"
+                                    onclick="approveComplaint('${c.id}')">
+                                    ✅ Assign Contractor
+                                </button>
+
+                                <button class="btn-logout"
+                                    onclick="rejectComplaint('${c.id}')">
+                                    ❌ Reject Complaint
+                                </button>
+                            </div>
+                        ` : ''}
+
+                        ${c.contractor_status === 'completed' ? `
+                            <h3 style="margin-top:20px;">Verify Contractor Work</h3>
+
+                            <textarea id="verificationNotes"
+                                placeholder="Add verification notes..."
+                                style="width:100%; margin-top:10px; padding:10px;">
+                            </textarea>
+
+                            <div style="margin-top:15px; display:flex; gap:10px;">
+                                <button class="btn-view"
+                                    onclick="verifyWork('${c.id}', true)">
+                                    ✔ Approve & Close
+                                </button>
+
+                                <button class="btn-logout"
+                                    onclick="verifyWork('${c.id}', false)">
+                                    ✖ Reject & Reassign
+                                </button>
+                            </div>
+                        ` : ''}
+
+                    </div>
+                `;
+
                 document.getElementById('complaintModal').classList.add('show');
+
+            } catch (error) {
+                console.error("Complaint detail error:", error);
+                alert("Something went wrong loading complaint details");
             }
         }
 
+
+
         function closeComplaintModal() {
             document.getElementById('complaintModal').classList.remove('show');
+        }
+
+        async function approveComplaint(id) {
+
+            const contractorId = document.getElementById('contractorSelect').value;
+            const notes = document.getElementById('approvalNotes').value;
+
+            if (!contractorId) {
+                alert("Please select a contractor");
+                return;
+            }
+
+            try {
+
+                const res = await fetch(`${API_BASE_URL}/complaints/${id}/assign-contractor`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${authToken}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        contractor_id: contractorId,
+                        notes
+                    })
+                });
+
+                const data = await res.json();
+
+                if (!res.ok || !data.success) {
+                    alert(data.error || "Failed to assign contractor");
+                    return;
+                }
+
+                alert("Complaint approved & assigned successfully!");
+                await loadComplaints();
+                closeComplaintModal();
+
+            } catch (err) {
+                alert("Failed to assign contractor");
+            }
+        }
+
+
+
+        async function rejectComplaint(id) {
+            const notes = prompt("Enter rejection reason:");
+            if (!notes) return;
+
+            await fetch(`${API_BASE_URL}/complaints/${id}/reject`, {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${authToken}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ notes })
+            });
+
+            alert("Complaint Rejected");
+            loadComplaints();
+            closeComplaintModal();
+        }
+        //verify work for contractor completed task
+        async function verifyWork(id, approved) {
+            const notes = prompt("Verification Notes:");
+
+            await fetch(`${API_BASE_URL}/officer/contractor-tasks/${id}/verify`, {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${authToken}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    verified: approved,
+                    officer_notes: notes
+                })
+            });
+
+            alert(approved ? "Work Verified & Closed!" : "Work Rejected & Sent Back");
+            loadComplaints();
+            closeComplaintModal();
+        }
+
+        async function loadContractors() {
+            try {
+                const res = await fetch(`${API_BASE_URL}/contractors`, {
+                    headers: {
+                        Authorization: `Bearer ${authToken}`
+                    }
+                });
+
+                const data = await res.json();
+
+                if (data.success) {
+                    contractorList = data.data;
+                    console.log("Contractors loaded:", contractorList);
+                } else {
+                    console.error("Failed to load contractors:", data);
+                }
+
+            } catch (err) {
+                console.error("Contractor load error:", err);
+            }
         }
 
     </script>

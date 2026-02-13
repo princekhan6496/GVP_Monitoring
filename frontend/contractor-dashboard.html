@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Contractor Portal - GVP Monitoring System</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #f7fafc;
+        }
+
+        /* Header */
+        .header {
+            background: white;
+            padding: 1rem 2rem;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+        }
+
+        .logo-section {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .logo {
+            font-size: 2rem;
+        }
+
+        .title h1 {
+            font-size: 1.5rem;
+            color: #2d3748;
+        }
+
+        .title p {
+            color: #718096;
+            font-size: 0.9rem;
+        }
+
+        .user-section {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .user-info {
+            text-align: right;
+        }
+
+        .user-name {
+            font-weight: 600;
+            color: #2d3748;
+        }
+
+        .user-role {
+            font-size: 0.85rem;
+            color: #718096;
+        }
+
+        .btn {
+            padding: 0.75rem 1.5rem;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            border: none;
+            transition: all 0.3s;
+            text-decoration: none;
+            display: inline-block;
+        }
+
+        .btn-primary {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #5568d3;
+        }
+
+        .btn-secondary {
+            background: #e2e8f0;
+            color: #4a5568;
+        }
+
+        .btn-success {
+            background: #10b981;
+            color: white;
+        }
+
+        .btn-danger {
+            background: #ef4444;
+            color: white;
+        }
+
+        /* Main Container */
+        .container {
+            max-width: 1400px;
+            margin: 2rem auto;
+            padding: 0 2rem;
+        }
+
+        /* Stats Grid */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            border-left: 4px solid;
+        }
+
+        .stat-card.pending {
+            border-left-color: #fbbf24;
+        }
+
+        .stat-card.in-progress {
+            border-left-color: #3b82f6;
+        }
+
+        .stat-card.completed {
+            border-left-color: #10b981;
+        }
+
+        .stat-card.verified {
+            border-left-color: #8b5cf6;
+        }
+
+        .stat-icon {
+            font-size: 2.5rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .stat-value {
+            font-size: 2.5rem;
+            font-weight: bold;
+            color: #2d3748;
+        }
+
+        .stat-label {
+            color: #718096;
+            margin-top: 0.5rem;
+        }
+
+        /* Filters */
+        .filters {
+            background: white;
+            padding: 1.5rem;
+            border-radius: 12px;
+            margin-bottom: 2rem;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        .filter-row {
+            display: flex;
+            gap: 1rem;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .filter-row select {
+            padding: 0.75rem;
+            border: 2px solid #e2e8f0;
+            border-radius: 6px;
+            font-size: 1rem;
+            cursor: pointer;
+        }
+
+        /* Tasks Grid */
+        .tasks-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+            gap: 1.5rem;
+        }
+
+        .task-card {
+            background: white;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            transition: transform 0.3s, box-shadow 0.3s;
+            cursor: pointer;
+        }
+
+        .task-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+        }
+
+        .task-header {
+            padding: 1.5rem;
+            border-bottom: 2px solid #f7fafc;
+        }
+
+        .task-id {
+            font-size: 0.9rem;
+            color: #667eea;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+        }
+
+        .task-location {
+            font-size: 1.2rem;
+            font-weight: 600;
+            color: #2d3748;
+            margin-bottom: 0.5rem;
+        }
+
+        .task-ward {
+            color: #718096;
+            font-size: 0.9rem;
+        }
+
+        .task-status {
+            display: inline-block;
+            padding: 0.25rem 0.75rem;
+            border-radius: 12px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            margin-top: 0.5rem;
+        }
+
+        .status-assigned {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .status-in-progress {
+            background: #dbeafe;
+            color: #1e40af;
+        }
+
+        .status-completed {
+            background: #d1fae5;
+            color: #065f46;
+        }
+
+        .status-verified {
+            background: #e9d5ff;
+            color: #6b21a8;
+        }
+
+        .task-image {
+            width: 100%;
+            height: 200px;
+            object-fit: cover;
+            background: #f7fafc;
+        }
+
+        .task-body {
+            padding: 1.5rem;
+        }
+
+        .task-description {
+            color: #4a5568;
+            margin-bottom: 1rem;
+            line-height: 1.6;
+        }
+
+        .task-meta {
+            display: flex;
+            gap: 1.5rem;
+            margin-bottom: 1rem;
+            font-size: 0.9rem;
+            color: #718096;
+        }
+
+        .task-meta-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .task-actions {
+            display: flex;
+            gap: 0.5rem;
+            margin-top: 1rem;
+        }
+
+        .task-actions .btn {
+            flex: 1;
+            text-align: center;
+            padding: 0.75rem;
+            font-size: 0.9rem;
+        }
+
+        /* Modal */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 2000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: white;
+            padding: 0;
+            border-radius: 12px;
+            max-width: 900px;
+            width: 90%;
+            max-height: 90vh;
+            overflow-y: auto;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+        }
+
+        .modal-header {
+            padding: 1.5rem;
+            border-bottom: 2px solid #f7fafc;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #f7fafc;
+        }
+
+        .modal-header h2 {
+            color: #2d3748;
+            margin: 0;
+        }
+
+        .btn-close {
+            background: none;
+            border: none;
+            font-size: 2rem;
+            color: #718096;
+            cursor: pointer;
+            padding: 0;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 6px;
+        }
+
+        .btn-close:hover {
+            background: #e2e8f0;
+        }
+
+        .modal-body {
+            padding: 2rem;
+        }
+
+        .detail-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+
+        .detail-item {
+            padding: 1rem;
+            background: #f7fafc;
+            border-radius: 8px;
+        }
+
+        .detail-label {
+            font-size: 0.85rem;
+            color: #718096;
+            margin-bottom: 0.5rem;
+        }
+
+        .detail-value {
+            font-weight: 600;
+            color: #2d3748;
+        }
+
+        .image-gallery {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+
+        .gallery-image {
+            width: 100%;
+            height: 200px;
+            object-fit: cover;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: transform 0.3s;
+        }
+
+        .gallery-image:hover {
+            transform: scale(1.05);
+        }
+
+        .map-container {
+            height: 300px;
+            border-radius: 8px;
+            overflow: hidden;
+            margin-bottom: 2rem;
+        }
+
+        .upload-section {
+            background: #f7fafc;
+            padding: 1.5rem;
+            border-radius: 8px;
+            margin-bottom: 1.5rem;
+        }
+
+        .upload-area {
+            border: 2px dashed #cbd5e0;
+            border-radius: 8px;
+            padding: 2rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .upload-area:hover {
+            border-color: #667eea;
+            background: white;
+        }
+
+        .photo-preview {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+
+        .photo-preview img {
+            width: 100%;
+            height: 100px;
+            object-fit: cover;
+            border-radius: 8px;
+        }
+
+        .form-group {
+            margin-bottom: 1.5rem;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 0.5rem;
+            font-weight: 600;
+            color: #4a5568;
+        }
+
+        .form-group textarea {
+            width: 100%;
+            padding: 0.75rem;
+            border: 2px solid #e2e8f0;
+            border-radius: 6px;
+            resize: vertical;
+            min-height: 100px;
+            font-family: inherit;
+        }
+
+        .form-group textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .alert {
+            padding: 1rem;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+            display: none;
+        }
+
+        .alert.success {
+            background: #d1fae5;
+            color: #065f46;
+            border-left: 4px solid #10b981;
+        }
+
+        .alert.error {
+            background: #fee2e2;
+            color: #991b1b;
+            border-left: 4px solid #ef4444;
+        }
+
+        .alert.active {
+            display: block;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .tasks-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .detail-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .filter-row {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .filter-row select {
+                width: 100%;
+            }
+        }
+
+        /* Loading */
+        .loading {
+            text-align: center;
+            padding: 3rem;
+            color: #718096;
+        }
+
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 2rem auto;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <!-- Header -->
+    <div class="header">
+        <div class="logo-section">
+            <div class="logo">🏢</div>
+            <div class="title">
+                <h1>Contractor Portal</h1>
+                <p>GVP Complaint Management</p>
+            </div>
+        </div>
+        <div class="user-section">
+            <div class="user-info">
+                <div class="user-name" id="userName">Loading...</div>
+                <div class="user-role">Contractor</div>
+            </div>
+            <button class="btn btn-secondary" onclick="logout()">Logout</button>
+        </div>
+    </div>
+
+    <!-- Main Container -->
+    <div class="container">
+        <!-- Statistics -->
+        <div class="stats-grid">
+            <div class="stat-card pending">
+                <div class="stat-icon">📋</div>
+                <div class="stat-value" id="statAssigned">0</div>
+                <div class="stat-label">Assigned Tasks</div>
+            </div>
+            <div class="stat-card in-progress">
+                <div class="stat-icon">🔧</div>
+                <div class="stat-value" id="statInProgress">0</div>
+                <div class="stat-label">In Progress</div>
+            </div>
+            <div class="stat-card completed">
+                <div class="stat-icon">✅</div>
+                <div class="stat-value" id="statCompleted">0</div>
+                <div class="stat-label">Completed</div>
+            </div>
+            <div class="stat-card verified">
+                <div class="stat-icon">🎯</div>
+                <div class="stat-value" id="statVerified">0</div>
+                <div class="stat-label">Verified & Closed</div>
+            </div>
+        </div>
+
+        <!-- Filters -->
+        <div class="filters">
+            <div class="filter-row">
+                <label style="font-weight: 600;">Filter Tasks:</label>
+                <select id="statusFilter" onchange="filterTasks()">
+                    <option value="all">All Status</option>
+                    <option value="assigned">Assigned (New)</option>
+                    <option value="in_progress">In Progress</option>
+                    <option value="completed">Completed</option>
+                    <option value="verified">Verified</option>
+                </select>
+                <select id="sortFilter" onchange="filterTasks()">
+                    <option value="date_desc">Newest First</option>
+                    <option value="date_asc">Oldest First</option>
+                    <option value="location">By Location</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Alert Box -->
+        <div id="alertBox" class="alert"></div>
+
+        <!-- Tasks Grid -->
+        <div id="tasksContainer" class="tasks-grid">
+            <div class="loading">
+                <div class="spinner"></div>
+                Loading tasks...
+            </div>
+        </div>
+    </div>
+
+    <!-- Task Detail Modal -->
+    <div id="taskModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Task Details</h2>
+                <button class="btn-close" onclick="closeTaskModal()">×</button>
+            </div>
+            <div class="modal-body" id="taskDetails">
+                <!-- Dynamic content -->
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        const API_BASE_URL = 'http://localhost:5000/api';
+        let authToken = '';
+        let currentUser = null;
+        let allTasks = [];
+        let selectedTask = null;
+        let taskMap = null;
+        let completionPhotos = [];
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            checkAuth();
+            loadContractors();
+        });
+
+        // Check authentication
+        function checkAuth() {
+            authToken = localStorage.getItem('authToken');
+            const user = localStorage.getItem('currentUser');
+
+            if (!authToken || !user) {
+                window.location.href = 'contractor-login.html';
+                return;
+            }
+
+            currentUser = JSON.parse(user);
+
+            if (currentUser.role !== 'contractor') {
+                alert('Access denied. Contractor login required.');
+                logout();
+                return;
+            }
+
+            document.getElementById('userName').textContent = currentUser.full_name;
+            loadTasks();
+        }
+            // Load contractors for potential future use (e.g., reassignments)
+        let contractorList = [];
+
+        async function loadContractors() {
+            try {
+                const res = await fetch(`${API_BASE_URL}/contractors`, {
+                    headers: { Authorization: `Bearer ${authToken}` }
+                });
+
+                const data = await res.json();
+                if (data.success) {
+                    contractorList = data.data;
+                }
+            } catch (err) {
+                console.error("Failed to load contractors", err);
+            }
+        }
+
+        // Load tasks
+        async function loadTasks() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/contractor/tasks`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    allTasks = data.data;
+                    filterTasks();
+                    updateStats();
+                } else {
+                    throw new Error(data.error);
+                }
+            } catch (error) {
+                console.error('Load tasks error:', error);
+                document.getElementById('tasksContainer').innerHTML = 
+                    '<div class="loading">Failed to load tasks. Please refresh the page.</div>';
+            }
+        }
+
+        // Filter and display tasks
+        function filterTasks() {
+            const statusFilter = document.getElementById('statusFilter').value;
+            const sortFilter = document.getElementById('sortFilter').value;
+
+            let filtered = allTasks.filter(task => {
+                if (statusFilter === 'all') return true;
+                return task.contractor_status === statusFilter;
+            });
+
+            // Sort
+            filtered.sort((a, b) => {
+                if (sortFilter === 'date_desc') {
+                    return new Date(b.created_at) - new Date(a.created_at);
+                } else if (sortFilter === 'date_asc') {
+                    return new Date(a.created_at) - new Date(b.created_at);
+                } else if (sortFilter === 'location') {
+                    return a.location_name.localeCompare(b.location_name);
+                }
+            });
+
+            displayTasks(filtered);
+        }
+
+        // Display tasks
+        function displayTasks(tasks) {
+            const container = document.getElementById('tasksContainer');
+
+            if (tasks.length === 0) {
+                container.innerHTML = '<div class="loading">No tasks available</div>';
+                return;
+            }
+
+            container.innerHTML = tasks.map(task => `
+                <div class="task-card" onclick="openTaskModal('${task.id}')">
+                    <div class="task-header">
+                        <div class="task-id">#${task.id.substring(0, 8)}</div>
+                        <div class="task-location">📍 ${task.location_name}</div>
+                        <div class="task-ward">${task.ward_name}</div>
+                        <span class="task-status status-${task.contractor_status}">
+                            ${formatStatus(task.contractor_status)}
+                        </span>
+                    </div>
+                    ${task.complaint_photo ? `
+                        <img src="${API_BASE_URL.replace('/api', '')}/${task.complaint_photo}" 
+                             class="task-image" alt="Complaint photo">
+                    ` : ''}
+                    <div class="task-body">
+                        <div class="task-description">
+                            ${task.description}
+                        </div>
+                        <div class="task-meta">
+                            <div class="task-meta-item">
+                                <span>📸</span>
+                                <span>${task.photo_count || 0} photos</span>
+                            </div>
+                            <div class="task-meta-item">
+                                <span>📅</span>
+                                <span>${new Date(task.created_at).toLocaleDateString()}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Update statistics
+        function updateStats() {
+            const stats = {
+                assigned: allTasks.filter(t => t.contractor_status === 'assigned').length,
+                in_progress: allTasks.filter(t => t.contractor_status === 'in_progress').length,
+                completed: allTasks.filter(t => t.contractor_status === 'completed').length,
+                verified: allTasks.filter(t => t.contractor_status === 'verified').length
+            };
+
+            document.getElementById('statAssigned').textContent = stats.assigned;
+            document.getElementById('statInProgress').textContent = stats.in_progress;
+            document.getElementById('statCompleted').textContent = stats.completed;
+            document.getElementById('statVerified').textContent = stats.verified;
+        }
+
+        // Open task modal
+        async function openTaskModal(taskId) {
+            try {
+                const response = await fetch(`${API_BASE_URL}/contractor/tasks/${taskId}`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    selectedTask = data.data;
+                    showTaskDetails(data.data);
+                }
+            } catch (error) {
+                console.error('Load task details error:', error);
+                alert('Failed to load task details');
+            }
+        }
+
+        // Show task details in modal
+        function showTaskDetails(task) {
+            const detailsHTML = `
+                <div class="detail-grid">
+                    <div class="detail-item">
+                        <div class="detail-label">Task ID</div>
+                        <div class="detail-value">#${task.id.substring(0, 8)}</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">Status</div>
+                        <div class="detail-value">
+                            <span class="task-status status-${task.contractor_status}">
+                                ${formatStatus(task.contractor_status)}
+                            </span>
+                        </div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">Location</div>
+                        <div class="detail-value">${task.location_name}</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">Ward</div>
+                        <div class="detail-value">${task.ward_name}</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">Assigned Date</div>
+                        <div class="detail-value">${new Date(task.created_at).toLocaleString()}</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">Coordinates</div>
+                        <div class="detail-value">${task.latitude}, ${task.longitude}</div>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>Description</label>
+                    <div style="background: #f7fafc; padding: 1rem; border-radius: 6px;">
+                        ${task.description}
+                    </div>
+                </div>
+
+                ${task.photos && task.photos.length > 0 ? `
+                    <div class="form-group">
+                        <label>Complaint Photos</label>
+                        <div class="image-gallery">
+                            ${task.photos.map(photo => `
+                                <img src="${API_BASE_URL.replace('/api', '')}/${photo.file_path}" 
+                                     class="gallery-image" 
+                                     onclick="window.open(this.src, '_blank')">
+                            `).join('')}
+                        </div>
+                    </div>
+                ` : ''}
+
+                <div class="form-group">
+                    <label>Location Map</label>
+                    <div id="taskMapContainer" class="map-container"></div>
+                </div>
+
+                ${task.contractor_status === 'assigned' || task.contractor_status === 'in_progress' ? `
+                    <div class="upload-section">
+                        <h3>Complete This Task</h3>
+                        
+                        <div class="form-group">
+                            <label>Upload Completion Photos *</label>
+                            <div class="upload-area" onclick="document.getElementById('completionPhotos').click()">
+                                <div>📸 Click to upload completion photos</div>
+                                <small>Required: Before and after photos</small>
+                            </div>
+                            <input type="file" id="completionPhotos" accept="image/*" multiple hidden 
+                                   onchange="handlePhotoUpload(event)">
+                            <div id="photoPreview" class="photo-preview"></div>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Completion Notes</label>
+                            <textarea id="completionNotes" placeholder="Describe the work done..."></textarea>
+                        </div>
+
+                        <div style="display: flex; gap: 1rem;">
+                            ${task.contractor_status === 'assigned' ? `
+                                <button class="btn btn-primary" onclick="startTask()" style="flex: 1;">
+                                    Start Working
+                                </button>
+                            ` : ''}
+                            <button class="btn btn-success" onclick="completeTask()" style="flex: 1;">
+                                Mark as Completed
+                            </button>
+                        </div>
+                    </div>
+                ` : ''}
+
+                ${task.completion_photos && task.completion_photos.length > 0 ? `
+                    <div class="form-group">
+                        <label>Completion Photos</label>
+                        <div class="image-gallery">
+                            ${task.completion_photos.map(photo => `
+                                <img src="${API_BASE_URL.replace('/api', '')}/${photo.file_path}" 
+                                     class="gallery-image" 
+                                     onclick="window.open(this.src, '_blank')">
+                            `).join('')}
+                        </div>
+                    </div>
+                ` : ''}
+
+                ${task.completion_notes ? `
+                    <div class="form-group">
+                        <label>Completion Notes</label>
+                        <div style="background: #f7fafc; padding: 1rem; border-radius: 6px;">
+                            ${task.completion_notes}
+                        </div>
+                    </div>
+                ` : ''}
+
+                <div style="display: flex; gap: 1rem; justify-content: flex-end; margin-top: 2rem;">
+                    <button class="btn btn-secondary" onclick="closeTaskModal()">Close</button>
+                </div>
+            `;
+
+            document.getElementById('taskDetails').innerHTML = detailsHTML;
+            document.getElementById('taskModal').classList.add('active');
+
+            // Initialize map
+            setTimeout(() => initTaskMap(task.latitude, task.longitude), 100);
+        }
+
+        // Initialize task map
+        function initTaskMap(lat, lng) {
+            const mapContainer = document.getElementById('taskMapContainer');
+            if (!mapContainer) return;
+
+            if (taskMap) {
+                taskMap.remove();
+            }
+
+            taskMap = L.map('taskMapContainer').setView([lat, lng], 16);
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(taskMap);
+
+            L.marker([lat, lng]).addTo(taskMap)
+                .bindPopup('Task Location')
+                .openPopup();
+        }
+
+        // Handle photo upload
+        function handlePhotoUpload(event) {
+            const files = Array.from(event.target.files).slice(0, 5);
+            completionPhotos = files;
+
+            const preview = document.getElementById('photoPreview');
+            preview.innerHTML = '';
+
+            files.forEach(file => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = document.createElement('img');
+                    img.src = e.target.result;
+                    preview.appendChild(img);
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        // Start task
+        async function startTask() {
+            if (!confirm('Mark this task as "In Progress"?')) return;
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/contractor/tasks/${selectedTask.id}/start`, {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    showAlert('Task started successfully!', 'success');
+                    closeTaskModal();
+                    loadTasks();
+                } else {
+                    showAlert(data.error || 'Failed to start task', 'error');
+                }
+            } catch (error) {
+                console.error('Start task error:', error);
+                showAlert('Failed to start task', 'error');
+            }
+        }
+
+        // Complete task
+        async function completeTask() {
+            if (completionPhotos.length < 2) {
+                alert('Please upload at least 2 photos (before and after)');
+                return;
+            }
+
+            const notes = document.getElementById('completionNotes').value;
+            if (!notes) {
+                alert('Please add completion notes');
+                return;
+            }
+
+            if (!confirm('Mark this task as completed?')) return;
+
+            try {
+                const formData = new FormData();
+                completionPhotos.forEach(photo => {
+                    formData.append('photos', photo);
+                });
+                formData.append('notes', notes);
+
+                const response = await fetch(`${API_BASE_URL}/contractor/tasks/${selectedTask.id}/complete`, {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${authToken}` },
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    showAlert('Task completed successfully! Awaiting officer verification.', 'success');
+                    closeTaskModal();
+                    loadTasks();
+                } else {
+                    showAlert(data.error || 'Failed to complete task', 'error');
+                }
+            } catch (error) {
+                console.error('Complete task error:', error);
+                showAlert('Failed to complete task', 'error');
+            }
+        }
+
+        // Close task modal
+        function closeTaskModal() {
+            document.getElementById('taskModal').classList.remove('active');
+            selectedTask = null;
+            completionPhotos = [];
+            if (taskMap) {
+                taskMap.remove();
+                taskMap = null;
+            }
+        }
+
+        // Format status
+        function formatStatus(status) {
+            const statusMap = {
+                'assigned': 'New Assignment',
+                'in_progress': 'In Progress',
+                'completed': 'Completed',
+                'verified': 'Verified & Closed'
+            };
+            return statusMap[status] || status;
+        }
+
+        // Show alert
+        function showAlert(message, type) {
+            const alertBox = document.getElementById('alertBox');
+            alertBox.textContent = message;
+            alertBox.className = `alert ${type} active`;
+
+            setTimeout(() => {
+                alertBox.classList.remove('active');
+            }, 5000);
+        }
+
+        // Logout
+        function logout() {
+            localStorage.removeItem('authToken');
+            localStorage.removeItem('currentUser');
+            window.location.href = 'contractor-login.html';
+        }
+    </script>
+</body>
+</html>

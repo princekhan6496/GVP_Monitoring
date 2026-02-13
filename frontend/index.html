@@ -381,7 +381,6 @@
             </div>
             <div class="header-buttons">
                 <a href="login.html" class="btn btn-primary">Staff Login</a>
-                <button class="btn btn-secondary" onclick="scrollToComplaint()">Report Issue</button>
             </div>
         </div>
     </div>
@@ -390,7 +389,7 @@
     <div class="hero">
         <h2> Citizen Green Portal</h2>
         <h3> Keeping Nagpur Clean Together</h3>
-        <p>Report garbage vulnerable points in your area and help us maintain a cleaner city</p>
+        <p>Report garbage in your area and help us maintain a cleaner city</p>
     </div>
 
     <!-- Main Content -->
@@ -732,10 +731,6 @@
             }, 5000);
         }
 
-        // Scroll to complaint form
-        function scrollToComplaint() {
-            document.getElementById('complaintForm').scrollIntoView({ behavior: 'smooth' });
-        }
         function getCurrentLocation() {
                 if (!navigator.geolocation) {
                     showAlert('Geolocation is not supported by your browser', 'error');
