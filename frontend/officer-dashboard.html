@@ -436,6 +436,16 @@
 
         .photo-container {
             text-align: center;
+            background: #f9f9f9;
+            padding: 8px;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .photo-container img {
+            max-width: 100%;
+            height: auto;
+            display: block;
         }
 
         .photo-label {
@@ -523,6 +533,160 @@
             width: 70px;
             height: 70px;
             background-color: whitesmoke;
+        }
+
+        /* Form Styles for Add GVP */
+        .form-section {
+            background: white;
+            border-radius: 10px;
+            padding: 30px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            color: #333;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .form-group input,
+        .form-group select,
+        .form-group textarea {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+            font-family: inherit;
+        }
+
+        .form-group textarea {
+            resize: vertical;
+            min-height: 80px;
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+        }
+
+        .btn-primary {
+            background: #667eea;
+            color: white;
+            padding: 12px 30px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            width: 100%;
+            margin-top: 10px;
+        }
+
+        .btn-primary:hover {
+            background: #5568d3;
+        }
+
+        .btn-primary:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        .alert {
+            padding: 12px 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+
+        .alert-success {
+            background: #e8f5e9;
+            color: #2e7d32;
+            border-left: 4px solid #4caf50;
+        }
+
+        .alert-error {
+            background: #ffebee;
+            color: #c62828;
+            border-left: 4px solid #f44336;
+        }
+
+        /* Modal */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal.show {
+            display: flex;
+        }
+
+        .modal-content {
+            background: white;
+            border-radius: 10px;
+            padding: 30px;
+            max-width: 600px;
+            width: 90%;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .modal-header h2 {
+            font-size: 20px;
+            color: #333;
+        }
+
+        .btn-close {
+            background: none;
+            border: none;
+            font-size: 24px;
+            cursor: pointer;
+            color: #999;
+        }
+
+        .modal-footer {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .btn-secondary {
+            background: #6c757d;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .btn-secondary:hover {
+            background: #5a6268;
         }
     </style>
 </head>
@@ -613,6 +777,14 @@
                             <option value="pending">Pending</option>
                             <option value="overdue">Overdue</option>
                         </select>
+                        <select id="mapDateFilter" class="filter-select" onchange="updateMapMarkers()">
+                            <option value="q1">Quarter 1 (Jan-Mar)</option>
+                            <option value="q2">Quarter 2 (Apr-Jun)</option>
+                            <option value="q3">Quarter 3 (Jul-Sep)</option>
+                            <option value="q4">Quarter 4 (Oct-Dec)</option>
+                            <option value="full-year">Full Year</option>
+                            <option value="all" selected>All Time</option>
+                        </select>
                     </div>
                 </div>
                 <div id="map"></div>
@@ -624,7 +796,10 @@
             <div class="gvp-list-section">
                 <div class="section-header">
                     <h2>All GVPs in Your Zone</h2>
-                    <input type="text" id="searchBox" class="search-box" placeholder="Search GVPs..." onkeyup="filterGVPs()">
+                    <div>
+                        <button class="btn-primary" onclick="openOfficerGVPModal()" style="width: auto; padding: 10px 20px; margin-right: 10px;">+ Add GVP</button>
+                        <input type="text" id="searchBox" class="search-box" placeholder="Search GVPs..." onkeyup="filterGVPs()">
+                    </div>
                 </div>
                 <div style="overflow-x: auto;">
                     <table class="gvp-table">
@@ -753,6 +928,79 @@
         </div>
     </div>
 
+    <!-- Officer GVP Creation Modal -->
+    <div id="officerGVPModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Create New GVP</h2>
+                <button class="btn-close" onclick="closeOfficerGVPModal()">&times;</button>
+            </div>
+
+            <div id="officerGvpAlert"></div>
+
+            <form id="officerCreateGVPForm" onsubmit="officerCreateGVP(event)">
+                <div class="form-group">
+                    <label>GVP Code *</label>
+                    <input type="text" name="gvp_code" required placeholder="e.g., W12-GVP-001">
+                </div>
+
+                <div class="form-group">
+                    <label>Location Name *</label>
+                    <input type="text" name="location_name" required>
+                </div>
+
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>Latitude *</label>
+                        <input type="number" name="latitude" step="0.000001" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Longitude *</label>
+                        <input type="number" name="longitude" step="0.000001" required>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>Address</label>
+                    <textarea name="address"></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label>Landmark</label>
+                    <input type="text" name="landmark">
+                </div>
+
+                <div class="form-group">
+                    <label>GVP Type</label>
+                    <input type="text" name="gvp_type" placeholder="e.g., market area, road corner">
+                </div>
+
+                <div class="form-group">
+                    <label>Priority</label>
+                    <select name="priority">
+                        <option value="low">Low</option>
+                        <option value="medium" selected>Medium</option>
+                        <option value="high">High</option>
+                        <option value="critical">Critical</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>Assign Worker</label>
+                    <select name="assigned_worker_id" id="officerWorkerSelect">
+                        <option value="">Select Worker</option>
+                    </select>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn-secondary" onclick="closeOfficerGVPModal()">Cancel</button>
+                    <button type="submit" class="btn-primary" id="officerGvpSubmitBtn" style="width: auto; padding: 10px 30px;">Create GVP</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script>
         // Configuration
@@ -764,11 +1012,13 @@
         let markers = [];
         let dashboardData = null;
         let contractorList = [];
+        let workersList = [];
 
         // Initialize
         document.addEventListener('DOMContentLoaded', () => {
             checkAuth();
             loadContractors();
+            loadWorkers();
             loadDashboard();
         });
         //helper
@@ -1027,30 +1277,52 @@
         // View GVP details
         async function viewGVPDetails(gvpId) {
             try {
+                console.log(`[viewGVPDetails] Fetching GVP ID: ${gvpId} from ${API_BASE_URL}/gvp/${gvpId}`);
+                console.log('Auth Token:', authToken ? 'Present' : 'Missing');
+                
                 const response = await fetch(`${API_BASE_URL}/gvp/${gvpId}`, {
                     headers: {
                         'Authorization': `Bearer ${authToken}`
                     }
                 });
 
-                if (!response.ok) throw new Error('Failed to load GVP details');
+                console.log(`[viewGVPDetails] Response status: ${response.status}, ok: ${response.ok}`);
+                
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    console.error(`[viewGVPDetails] Error response (${response.status}):`, errorText);
+                    throw new Error(`Failed to load GVP details (Status: ${response.status})`);
+                }
 
                 const data = await response.json();
+                console.log('[viewGVPDetails] Response data:', data);
 
                 if (data.success) {
+                    console.log('[viewGVPDetails] Calling showGVPDetailsModal with data');
                     showGVPDetailsModal(data.data);
+                } else {
+                    console.error('[viewGVPDetails] response.success was false:', data);
+                    alert('Server returned success: false');
                 }
             } catch (error) {
-                console.error('GVP details error:', error);
-                alert('Failed to load GVP details');
+                console.error('[viewGVPDetails] Caught error:', error);
+                alert('Failed to load GVP details: ' + error.message);
             }
         }
 
         // Show GVP details modal
         function showGVPDetailsModal(gvp) {
+            console.log('[showGVPDetailsModal] Called with GVP:', gvp);
+            
+            if (!gvp) {
+                console.error('[showGVPDetailsModal] GVP object is null/undefined');
+                return;
+            }
+            
             document.getElementById('modalTitle').textContent = `${gvp.gvp_code} - Details`;
             
             const latestCycle = gvp.recent_cycles && gvp.recent_cycles[0];
+            console.log('[showGVPDetailsModal] Latest cycle:', latestCycle);
 
             document.getElementById('modalBody').innerHTML = `
                 <div class="detail-row">
@@ -1083,30 +1355,60 @@
                 </div>
                 
                 ${latestCycle ? `
-                    <h3 style="margin-top: 20px; margin-bottom: 10px;">Latest Cleaning Cycle</h3>
-                    <div class="detail-row">
-                        <span class="detail-label">Before Score:</span>
-                        <span class="detail-value">${Number.isFinite(Number(latestCycle?.before_score)) ? latestCycle.before_score.toFixed(1) : 'N/A'}</span>
-                    </div>
-                    <div class="detail-row">
-                        <span class="detail-label">After Score:</span>
-                        <span class="detail-value">${Number.isFinite(Number(latestCycle?.after_score)) ? latestCycle.after_score.toFixed(1) : 'N/A'}</span>
-                    </div>
-                ` : ''}
+                <h3 style="margin-top: 20px; margin-bottom: 10px;">Latest Cleaning Cycle</h3>
+                
+                <div class="detail-row">
+                    <span class="detail-label">Before Score:</span>
+                    <span class="detail-value">
+                        ${latestCycle.before_score != null 
+                            ? Number(latestCycle.before_score).toFixed(1) 
+                            : 'N/A'}
+                    </span>
+                </div>
+
+                <div class="detail-row">
+                    <span class="detail-label">After Score:</span>
+                    <span class="detail-value">
+                        ${latestCycle.after_score != null 
+                            ? Number(latestCycle.after_score).toFixed(1) 
+                            : 'N/A'}
+                    </span>
+                </div>
+            ` : ''}
+
                 
                 <div class="photo-grid">
                     <div class="photo-container">
                         <div class="photo-label">Before Photo</div>
-                        <div class="photo-placeholder">Photo not available</div>
+                        ${latestCycle && latestCycle.before_photo_path ? `
+                            <img src="http://localhost:5000/${latestCycle.before_photo_path}" 
+                                 style="width: 100%; height: 200px; object-fit: cover; border-radius: 4px;" 
+                                 alt="Before photo" 
+                                 onerror="console.error('Image load failed for before photo:', this.src)"
+                                 onload="console.log('Before photo loaded:', this.src); this.style.display='block'">
+                        ` : `<div class="photo-placeholder">Photo not available</div>`}
                     </div>
                     <div class="photo-container">
                         <div class="photo-label">After Photo</div>
-                        <div class="photo-placeholder">Photo not available</div>
+                        ${latestCycle && latestCycle.after_photo_path ? `
+                            <img src="http://localhost:5000/${latestCycle.after_photo_path}" 
+                                 style="width: 100%; height: 200px; object-fit: cover; border-radius: 4px;" 
+                                 alt="After photo" 
+                                 onerror="console.error('Image load failed for after photo:', this.src)"
+                                 onload="console.log('After photo loaded:', this.src); this.style.display='block'">
+                        ` : `<div class="photo-placeholder">Photo not available</div>`}
                     </div>
                 </div>
             `;
 
-            document.getElementById('detailsModal').classList.add('show');
+            console.log('[showGVPDetailsModal] Modal HTML set, adding show class');
+            const modal = document.getElementById('detailsModal');
+            if (modal) {
+                modal.classList.add('show');
+                console.log('[showGVPDetailsModal] Modal shown');
+            } else {
+                console.error('[showGVPDetailsModal] Modal element not found');
+            }
         }
 
         // Close modal
@@ -1159,9 +1461,38 @@
 
             // Filter by status
             const statusFilter = document.getElementById('mapStatusFilter').value;
-            const filteredGVPs = statusFilter === 'all' 
-                ? gvpData 
-                : gvpData.filter(gvp => gvp.status === statusFilter);
+            const dateFilter = document.getElementById('mapDateFilter').value;
+            
+            let filteredGVPs = gvpData;
+            
+            // Apply status filter
+            if (statusFilter !== 'all') {
+                filteredGVPs = filteredGVPs.filter(gvp => gvp.status === statusFilter);
+            }
+            
+            // Apply date filter
+            if (dateFilter !== 'all') {
+                const currentYear = new Date().getFullYear();
+                filteredGVPs = filteredGVPs.filter(gvp => {
+                    if (!gvp.created_at) return true; // Include if no date
+                    const gvpDate = new Date(gvp.created_at);
+                    const gvpYear = gvpDate.getFullYear();
+                    const gvpMonth = gvpDate.getMonth() + 1; // 1-12
+                    
+                    if (dateFilter === 'full-year') {
+                        return gvpYear === currentYear;
+                    } else if (dateFilter === 'q1') {
+                        return gvpYear === currentYear && gvpMonth >= 1 && gvpMonth <= 3;
+                    } else if (dateFilter === 'q2') {
+                        return gvpYear === currentYear && gvpMonth >= 4 && gvpMonth <= 6;
+                    } else if (dateFilter === 'q3') {
+                        return gvpYear === currentYear && gvpMonth >= 7 && gvpMonth <= 9;
+                    } else if (dateFilter === 'q4') {
+                        return gvpYear === currentYear && gvpMonth >= 10 && gvpMonth <= 12;
+                    }
+                    return true;
+                });
+            }
 
             // Add markers
             filteredGVPs.forEach(gvp => {
@@ -1242,8 +1573,10 @@
 
             c.innerHTML = list.map(x => `
                 <div class="complaint-card" onclick="viewComplaintDetails('${x.id}')">
-                    <strong>${x.location_name}</strong><br>
-                    ${x.description}<br>
+                    <strong>${x.street_area || 'Location not specified'}</strong><br>
+                    ${x.landmark ? `Near ${x.landmark}<br>` : ''}
+                    <small>${(x.problems || []).join(', ')}</small><br>
+
                     <span class="complaint-status-badge status-${x.status}">
                         ${x.status.toUpperCase()}
                     </span>
@@ -1278,11 +1611,22 @@
                 }
 
                 const c = data.data;
+                
+                // Debug: Log image paths
+                if (c.photos && c.photos.length > 0) {
+                    console.log('Complaint Photos:', c.photos.map(p => ({
+                        file_path: p.file_path,
+                        full_url: `http://localhost:5000/${p.file_path}`
+                    })));
+                }
 
                 document.getElementById('complaintDetails').innerHTML = `
                     <div class="detail-row">
                         <span class="detail-label">Citizen Name:</span>
-                        <span class="detail-value">${c.citizen_name || 'N/A'}</span>
+                        <span class="detail-value">
+                            ${c.first_name || ''} ${c.last_name || ''}
+                        </span>
+
                     </div>
 
                     <div class="detail-row">
@@ -1302,12 +1646,36 @@
 
                     <div class="detail-row">
                         <span class="detail-label">Location:</span>
-                        <span class="detail-value">${c.location_name}</span>
+                        <span class="detail-value">
+                            ${c.street_area || 'N/A'}
+                            ${c.landmark ? `<br><small>Near ${c.landmark}</small>` : ''}
+                        </span>
+
                     </div>
 
                     <div class="detail-row">
                         <span class="detail-label">Description:</span>
-                        <span class="detail-value">${c.description}</span>
+                        <div class="detail-row">
+                        <span class="detail-label">Problems Reported:</span>
+                        <span class="detail-value">
+                            ${(c.problems || []).length ? c.problems.join(', ') : 'N/A'}
+                        </span>
+                    </div>
+
+                    <div class="detail-row">
+                        <span class="detail-label">Waste Types:</span>
+                        <span class="detail-value">
+                            ${(c.waste_types || []).length ? c.waste_types.join(', ') : 'N/A'}
+                        </span>
+                    </div>
+
+                    ${c.additional_notes ? `
+                    <div class="detail-row">
+                        <span class="detail-label">Additional Notes:</span>
+                        <span class="detail-value">${c.additional_notes}</span>
+                    </div>
+                    ` : ''}
+
                     </div>
 
                     <div class="detail-row">
@@ -1324,11 +1692,15 @@
 
                     ${c.photos && c.photos.length > 0 ? `
                         <h3 style="margin-top:20px;">Complaint Photos</h3>
-                        <div class="photo-grid">
+                        <div class="photo-grid" style="margin-top: 15px;">
                             ${c.photos.map(p => `
-                                <img src="${API_BASE_URL.replace('/api','')}/${p.file_path}" 
-                                    class="photo-img"
-                                    onclick="window.open(this.src, '_blank')">
+                                <div class="photo-container" style="background: #f5f5f5; padding: 5px; border-radius: 4px;">
+                                    <img src="http://localhost:5000/${p.file_path}" 
+                                        style="width: 100%; height: auto; max-width: 100%; border-radius: 3px; display: block;" 
+                                        alt="Complaint photo"
+                                        onclick="window.open('http://localhost:5000/${p.file_path}', '_blank')"
+                                        loading="lazy">
+                                </div>
                             `).join('')}
                         </div>
                     ` : ''}
@@ -1508,6 +1880,107 @@
 
             } catch (err) {
                 console.error("Contractor load error:", err);
+            }
+        }
+
+        // Load workers for the officer's ward
+        async function loadWorkers() {
+            try {
+                const res = await fetch(`${API_BASE_URL}/workers`, {
+                    headers: {
+                        Authorization: `Bearer ${authToken}`
+                    }
+                });
+
+                const data = await res.json();
+
+                if (data.success) {
+                    workersList = data.data;
+                    console.log("Workers loaded:", workersList);
+                    populateWorkerSelect();
+                } else {
+                    console.error("Failed to load workers:", data);
+                }
+
+            } catch (err) {
+                console.error("Worker load error:", err);
+            }
+        }
+
+        // Populate worker select dropdown
+        function populateWorkerSelect() {
+            const select = document.getElementById('officerWorkerSelect');
+            if (!select) return;
+            
+            select.innerHTML = '<option value="">Select Worker</option>' +
+                workersList.map(w => `<option value="${w.id}">${w.full_name}${w.ward_name ? ' - ' + w.ward_name : ''}</option>`).join('');
+        }
+
+        // Officer Create GVP Function
+        function openOfficerGVPModal() {
+            document.getElementById('officerGVPModal').classList.add('show');
+            document.getElementById('officerGvpAlert').innerHTML = '';
+            document.getElementById('officerCreateGVPForm').reset();
+            populateWorkerSelect(); // Ensure workers are populated
+        }
+
+        function closeOfficerGVPModal() {
+            document.getElementById('officerGVPModal').classList.remove('show');
+        }
+
+        async function officerCreateGVP(event) {
+            event.preventDefault();
+            
+            const form = event.target;
+            const formData = new FormData(form);
+            const submitBtn = document.getElementById('officerGvpSubmitBtn');
+            const alertDiv = document.getElementById('officerGvpAlert');
+            
+            // Disable button during submission
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Creating...';
+            alertDiv.innerHTML = '';
+            
+            const gvpData = {
+                gvp_code: formData.get('gvp_code'),
+                location_name: formData.get('location_name'),
+                latitude: parseFloat(formData.get('latitude')),
+                longitude: parseFloat(formData.get('longitude')),
+                address: formData.get('address'),
+                landmark: formData.get('landmark'),
+                gvp_type: formData.get('gvp_type'),
+                priority: formData.get('priority'),
+                assigned_worker_id: formData.get('assigned_worker_id') || null
+            };
+            
+            try {
+                const response = await fetch(`${API_BASE_URL}/gvp`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${authToken}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(gvpData)
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok && result.success) {
+                    alertDiv.innerHTML = '<div class="alert alert-success">✅ GVP created successfully!</div>';
+                    form.reset();
+                    setTimeout(() => {
+                        closeOfficerGVPModal();
+                        loadAllGVPs(); // Refresh GVP list
+                    }, 1500);
+                } else {
+                    alertDiv.innerHTML = `<div class="alert alert-error">❌ ${result.error || 'Failed to create GVP'}</div>`;
+                }
+            } catch (error) {
+                console.error('Error creating GVP:', error);
+                alertDiv.innerHTML = '<div class="alert alert-error">❌ Network error. Please try again.</div>';
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Create GVP';
             }
         }
 

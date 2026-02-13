@@ -696,6 +696,14 @@
                             <option value="pending">Pending</option>
                             <option value="overdue">Overdue</option>
                         </select>
+                        <select id="mapDateFilter" class="filter-select" onchange="updateMapMarkers()">
+                            <option value="q1">Quarter 1 (Jan-Mar)</option>
+                            <option value="q2">Quarter 2 (Apr-Jun)</option>
+                            <option value="q3">Quarter 3 (Jul-Sep)</option>
+                            <option value="q4">Quarter 4 (Oct-Dec)</option>
+                            <option value="full-year">Full Year</option>
+                            <option value="all" selected>All Time</option>
+                        </select>
                     </div>
                 </div>
                 <div id="map"></div>
@@ -745,6 +753,10 @@
                             <option value="90">Last 90 Days</option>
                             <option value="all">All Time</option>
                         </select>
+                        
+                        <button id="toggleGvpBtn" onclick="toggleGVPMarkers()" class="btn-secondary" style="white-space: nowrap;">
+                            Toggle GVP
+                        </button>
                     </div>
                 </div>
 
@@ -1043,6 +1055,8 @@
         let allComplaints = [];
         let filteredComplaints = [];
         let selectedComplaintId = null;
+        let gvpLayerGroup = null; // For GVP markers on complaint map
+        let isGvpVisible = false; // Track GVP visibility state
 
         // Initialize
         document.addEventListener('DOMContentLoaded', () => {
@@ -1746,9 +1760,38 @@
 
             // Filter by status
             const statusFilter = document.getElementById('mapStatusFilter').value;
-            const filteredGVPs = statusFilter === 'all'
-                ? allGVPs
-                : allGVPs.filter(gvp => gvp.status === statusFilter);
+            const dateFilter = document.getElementById('mapDateFilter').value;
+            
+            let filteredGVPs = allGVPs;
+            
+            // Apply status filter
+            if (statusFilter !== 'all') {
+                filteredGVPs = filteredGVPs.filter(gvp => gvp.status === statusFilter);
+            }
+            
+            // Apply date filter
+            if (dateFilter !== 'all') {
+                const currentYear = new Date().getFullYear();
+                filteredGVPs = filteredGVPs.filter(gvp => {
+                    if (!gvp.created_at) return true; // Include if no date
+                    const gvpDate = new Date(gvp.created_at);
+                    const gvpYear = gvpDate.getFullYear();
+                    const gvpMonth = gvpDate.getMonth() + 1; // 1-12
+                    
+                    if (dateFilter === 'full-year') {
+                        return gvpYear === currentYear;
+                    } else if (dateFilter === 'q1') {
+                        return gvpYear === currentYear && gvpMonth >= 1 && gvpMonth <= 3;
+                    } else if (dateFilter === 'q2') {
+                        return gvpYear === currentYear && gvpMonth >= 4 && gvpMonth <= 6;
+                    } else if (dateFilter === 'q3') {
+                        return gvpYear === currentYear && gvpMonth >= 7 && gvpMonth <= 9;
+                    } else if (dateFilter === 'q4') {
+                        return gvpYear === currentYear && gvpMonth >= 10 && gvpMonth <= 12;
+                    }
+                    return true;
+                });
+            }
 
             // Add markers
             filteredGVPs.forEach(gvp => {
@@ -2005,6 +2048,74 @@
             updateComplaintMarkers();
             updateComplaintStats();
             updateComplaintsList();
+        }
+
+        // Toggle GVP markers on complaint map
+        async function toggleGVPMarkers() {
+            if (!complaintMap) {
+                alert('Complaint map not initialized');
+                return;
+            }
+
+            if (isGvpVisible) {
+                // Remove GVP markers
+                if (gvpLayerGroup) {
+                    complaintMap.removeLayer(gvpLayerGroup);
+                    gvpLayerGroup = null;
+                }
+                isGvpVisible = false;
+                document.getElementById('toggleGvpBtn').textContent = 'Toggle GVP';
+            } else {
+                // Add GVP markers
+                try {
+                    const response = await fetch(`${API_BASE_URL}/gvp`, {
+                        headers: { Authorization: `Bearer ${authToken}` }
+                    });
+                    
+                    const data = await response.json();
+                    
+                    if (data.success && data.data) {
+                        // Create layer group for GVP markers
+                        gvpLayerGroup = L.layerGroup();
+                        
+                        data.data.forEach(gvp => {
+                            // Use different color for GVP markers
+                            const gvpColor = '#2196f3'; // Blue color for GVP
+                            
+                            const marker = L.circleMarker([gvp.latitude, gvp.longitude], {
+                                radius: 6,
+                                fillColor: gvpColor,
+                                color: '#fff',
+                                weight: 2,
+                                opacity: 1,
+                                fillOpacity: 0.7
+                            });
+                            
+                            marker.bindPopup(`
+                                <div style="font-size: 13px;">
+                                    <strong style="color: #2196f3;">📍 GVP</strong><br>
+                                    <strong>${gvp.gvp_code}</strong><br>
+                                    ${gvp.location_name}<br>
+                                    Ward: ${gvp.ward_name || 'N/A'}<br>
+                                    Status: ${gvp.status || 'N/A'}
+                                </div>
+                            `);
+                            
+                            gvpLayerGroup.addLayer(marker);
+                        });
+                        
+                        // Add layer group to map
+                        complaintMap.addLayer(gvpLayerGroup);
+                        isGvpVisible = true;
+                        document.getElementById('toggleGvpBtn').textContent = 'Hide GVP';
+                    } else {
+                        alert('Failed to load GVP data');
+                    }
+                } catch (error) {
+                    console.error('Error loading GVP markers:', error);
+                    alert('Error loading GVP markers');
+                }
+            }
         }
 
     </script>

@@ -68,24 +68,49 @@ app.use((req, res, next) => {
     next();
 });
 
+// ✅ SERVE STATIC FILES FOR UPLOADED IMAGES
+app.use('/uploads', (req, res, next) => {
+    // Add CORS headers
+    res.header('Access-Control-Allow-Origin', '*');
+    res.header('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+    res.header('Access-Control-Allow-Headers', 'Content-Type');
+    next();
+}, express.static('./uploads', {
+    // Handle different path separators
+    redirect: false,
+    fallthrough: false,
+    dotfiles: 'deny'
+}));
+
 // =====================================================
-// FILE UPLOAD CONFIGURATION
+// FILE UPLOAD CONFIGURATION - SIMPLIFIED
 // =====================================================
 
 const UPLOAD_DIR = process.env.UPLOAD_DIR || './uploads';
 
 const ensureDirectories = async () => {
-    const dirs = [`${UPLOAD_DIR}/before`, `${UPLOAD_DIR}/after`, `${UPLOAD_DIR}/temp`];
+    const dirs = [`${UPLOAD_DIR}/before`, `${UPLOAD_DIR}/after`, `${UPLOAD_DIR}/complaints`, `${UPLOAD_DIR}/contractor`];
     for (const dir of dirs) {
-        await fs.mkdir(dir, { recursive: true });
+        await fs.mkdir(dir, { recursive: true }).catch(() => {});
     }
 };
+
 ensureDirectories().catch(console.error);
 
+// Single flexible multer instance
 const storage = multer.diskStorage({
     destination: (req, file, cb) => {
-        const imageType = req.body.image_type || 'temp';
-        cb(null, `${UPLOAD_DIR}/${imageType}`);
+        // Default to complaints folder
+        let folder = `${UPLOAD_DIR}/complaints`;
+        
+        // Determine folder based on body parameter
+        if (req.body && req.body.image_type === 'before') {
+            folder = `${UPLOAD_DIR}/before`;
+        } else if (req.body && req.body.image_type === 'after') {
+            folder = `${UPLOAD_DIR}/after`;
+        }
+        
+        cb(null, folder);
     },
     filename: (req, file, cb) => {
         const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
@@ -93,14 +118,32 @@ const storage = multer.diskStorage({
     }
 });
 
+const fileFilter = (req, file, cb) => {
+    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png'];
+    if (allowedTypes.includes(file.mimetype)) {
+        cb(null, true);
+    } else {
+        cb(new Error('Invalid file type. Only JPEG and PNG allowed.'));
+    }
+};
+
 const upload = multer({
     storage: storage,
-    fileFilter: (req, file, cb) => {
-        const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png'];
-        cb(null, allowedTypes.includes(file.mimetype));
-    },
+    fileFilter: fileFilter,
     limits: { fileSize: 5 * 1024 * 1024 }
-});
+}).any();
+
+// Multer error handling middleware wrapper
+const handleUploadErrors = (err, req, res, next) => {
+    if (err instanceof multer.MulterError) {
+        console.error('Multer error:', err.message);
+        return res.status(400).json({ error: `Upload error: ${err.message}` });
+    } else if (err) {
+        console.error('Upload middleware error:', err.message);
+        return res.status(400).json({ error: err.message || 'Upload failed' });
+    }
+    next();
+};
 
 // =====================================================
 // AUTHENTICATION MIDDLEWARE
@@ -317,6 +360,7 @@ app.get('/api/gvp', authenticateToken, async (req, res) => {
 app.get('/api/gvp/:id', authenticateToken, async (req, res) => {
     try {
         const { id } = req.params;
+        console.log(`[GVP Details] User: ${req.user.username}, Role: ${req.user.role}, Ward: ${req.user.ward_id}, Requested GVP: ${id}`);
 
         let query = `
             SELECT g.*, w.ward_name, w.zone_name, u.full_name as worker_name, u.phone as worker_phone
@@ -336,41 +380,110 @@ app.get('/api/gvp/:id', authenticateToken, async (req, res) => {
             params.push(req.user.ward_id);
         }
 
+        console.log(`[GVP Details] Query: ${query.substring(0, 100)}...`);
+        console.log(`[GVP Details] Params:`, params);
+
         const result = await pool.query(query, params);
+        console.log(`[GVP Details] Query returned ${result.rows.length} rows`);
 
         if (result.rows.length === 0) {
+            console.log(`[GVP Details] GVP not found - no rows returned`);
             return res.status(404).json({ error: 'GVP not found' });
         }
 
+        console.log(`[GVP Details] GVP found:`, result.rows[0].gvp_code);
+
         const cyclesResult = await pool.query(
-            `SELECT cc.*, ar.trend_status, ar.cleaning_effectiveness, ar.before_score, ar.after_score
+            `SELECT cc.*, ar.trend_status, ar.cleaning_effectiveness, ar.before_score, ar.after_score,
+                    before_img.file_path as before_photo_path, after_img.file_path as after_photo_path
              FROM cleaning_cycle cc
              LEFT JOIN analysis_result ar ON cc.id = ar.cycle_id
+             LEFT JOIN images before_img ON cc.before_photo_id = before_img.id
+             LEFT JOIN images after_img ON cc.after_photo_id = after_img.id
              WHERE cc.gvp_id = $1
              ORDER BY cc.cycle_number DESC
              LIMIT 5`,
             [id]
         );
 
-        res.json({ 
+        console.log(`[GVP Details] Found ${cyclesResult.rows.length} cycles`);
+
+        // Normalize image paths in cycles
+        const normalizedCycles = cyclesResult.rows.map(cycle => ({
+            ...cycle,
+            before_photo_path: cycle.before_photo_path ? getUrlPath(cycle.before_photo_path) : null,
+            after_photo_path: cycle.after_photo_path ? getUrlPath(cycle.after_photo_path) : null
+        }));
+
+        const response = { 
             success: true, 
-            data: { ...result.rows[0], recent_cycles: cyclesResult.rows } 
-        });
+            data: { ...result.rows[0], recent_cycles: normalizedCycles } 
+        };
+
+        console.log(`[GVP Details] Sending response with success:true, gvp_code: ${result.rows[0].gvp_code}`);
+        res.json(response);
     } catch (error) {
-        console.error('Fetch GVP error:', error);
-        res.status(500).json({ error: 'Failed to fetch GVP' });
+        console.error('[GVP Details] Error details:', error.message);
+        console.error('[GVP Details] Stack:', error.stack);
+        res.status(500).json({ error: 'Failed to fetch GVP', details: error.message });
     }
 });
 
-app.post('/api/gvp', authenticateToken, requireRole('admin'), async (req, res) => {
+// ✅ GET IMAGES FOR A CYCLE
+app.get('/api/cycles/:cycleId/images', authenticateToken, async (req, res) => {
+    try {
+        const { cycleId } = req.params;
+
+        // Verify user has access to this cycle
+        const cycleCheck = await pool.query(
+            `SELECT cc.gvp_id, g.ward_id 
+             FROM cleaning_cycle cc
+             JOIN gvp g ON cc.gvp_id = g.id
+             WHERE cc.id = $1`,
+            [cycleId]
+        );
+
+        if (cycleCheck.rows.length === 0) {
+            return res.status(404).json({ error: 'Cycle not found' });
+        }
+
+        const wardId = cycleCheck.rows[0].ward_id;
+
+        // Check permissions
+        if (req.user.role === 'officer' && req.user.ward_id && req.user.ward_id !== wardId) {
+            return res.status(403).json({ error: 'Access denied' });
+        }
+
+        const imagesResult = await pool.query(
+            `SELECT id, gvp_id, cycle_id, image_type, file_path, file_name, 
+                    uploaded_at, uploaded_by, gps_latitude, gps_longitude
+             FROM images
+             WHERE cycle_id = $1
+             ORDER BY uploaded_at DESC`,
+            [cycleId]
+        );
+
+        res.json({ success: true, data: imagesResult.rows });
+    } catch (error) {
+        console.error('Fetch images error:', error);
+        res.status(500).json({ error: 'Failed to fetch images' });
+    }
+});
+
+app.post('/api/gvp', authenticateToken, requireRole(['admin', 'officer']), async (req, res) => {
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
 
-        const {
+        let {
             gvp_code, ward_id, location_name, latitude, longitude,
             address, landmark, gvp_type, assigned_worker_id, priority
         } = req.body;
+
+        // Officer ward override - force their assigned ward
+        if (req.user.role === 'officer') {
+            ward_id = req.user.ward_id;
+        }
 
         if (!gvp_code || !ward_id || !location_name || !latitude || !longitude) {
             return res.status(400).json({ error: 'Missing required fields' });
@@ -639,6 +752,34 @@ app.get('/api/users', authenticateToken, requireRole('admin'), async (req, res) 
     }
 });
 
+// Get field workers - accessible by officers to assign workers in their ward
+app.get('/api/workers', authenticateToken, requireRole(['admin', 'officer']), async (req, res) => {
+    try {
+        let query = `
+            SELECT u.id, u.username, u.full_name, u.ward_id, w.ward_name
+            FROM users u
+            LEFT JOIN wards w ON u.ward_id = w.id
+            WHERE u.role = 'field_worker' AND u.is_active = TRUE
+        `;
+        
+        const params = [];
+        
+        // Officers can only see workers in their ward
+        if (req.user.role === 'officer') {
+            query += ' AND u.ward_id = $1';
+            params.push(req.user.ward_id);
+        }
+        
+        query += ' ORDER BY u.full_name';
+        
+        const result = await pool.query(query, params);
+        res.json({ success: true, data: result.rows });
+    } catch (error) {
+        console.error('Fetch workers error:', error);
+        res.status(500).json({ error: 'Failed to fetch workers' });
+    }
+});
+
 app.post('/api/users', authenticateToken, requireRole('admin'), async (req, res) => {
     try {
         const { username, password, full_name, role, ward_id, phone, email } = req.body;
@@ -841,12 +982,32 @@ app.get('/api/audit', authenticateToken, requireRole('admin'), async (req, res) 
     }
 });
 
+// Normalize file path to URL-friendly format
+const getUrlPath = (filePath) => {
+    if (!filePath) return null;
+    // Convert filesystem path to URL path (convert ALL backslashes to forward slashes)
+    let urlPath = filePath.replace(/\\/g, '/').replace(/\\\\/g, '/');
+    // Remove leading ./
+    if (urlPath.startsWith('./')) {
+        urlPath = urlPath.substring(2);
+    }
+    // Ensure path starts with uploads/
+    if (!urlPath.startsWith('uploads/')) {
+        // If it has uploads somewhere, extract from there
+        const uploadsIndex = urlPath.indexOf('uploads/');
+        if (uploadsIndex !== -1) {
+            urlPath = urlPath.substring(uploadsIndex);
+        }
+    }
+    return urlPath;
+};
+
 // =====================================================
 // IMAGE UPLOAD (kept from original server.js)
 // =====================================================
 
 app.post('/api/images/upload', authenticateToken, requireRole('field_worker'), 
-    upload.single('photo'), async (req, res) => {
+    upload, async (req, res) => {
     
     const client = await pool.connect();
     try {
@@ -922,7 +1083,7 @@ app.post('/api/images/upload', authenticateToken, requireRole('field_worker'),
              file_size_kb, image_hash, mime_type, uploaded_by, gps_latitude, gps_longitude, device_id)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
              RETURNING *`,
-            [gvp_id, cycleIdToUse, image_type, req.file.path, req.file.filename,
+            [gvp_id, cycleIdToUse, image_type, getUrlPath(req.file.path), req.file.filename,
              Math.round(req.file.size / 1024), imageHash, req.file.mimetype,
              req.user.id, gps_latitude, gps_longitude, req.user.device_id || null]
         );
@@ -1083,7 +1244,7 @@ app.get('/api/public/wards', async (req, res) => {
 app.get('/api/public/complaints/recent', async (req, res) => {
     try {
         const result = await pool.query(`
-            SELECT id, location_name, status, created_at
+            SELECT id,street_area,landmark, status, created_at
             FROM citizen_complaints
             WHERE status IN ('verified', 'approved')
             ORDER BY created_at DESC
@@ -1135,28 +1296,43 @@ app.post('/api/public/complaints/send-otp', async (req, res) => {
 });
 
 // Submit citizen complaint with OTP verification
-app.post('/api/public/complaints', upload.array('photos', 3), async (req, res) => {
+app.post('/api/public/complaints', upload, async (req, res) => {
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
 
         const {
-            citizen_name,
+            first_name,
+            last_name,
             citizen_phone,
             citizen_email,
-            location_name,
+            street_area,
+            landmark,
             ward_id,
             latitude,
             longitude,
-            description,
+            problems,
+            waste_types,
+            additional_notes,
             otp
         } = req.body;
 
+
         // Validate required fields
-        if (!citizen_name || !citizen_phone || !location_name || !ward_id || !latitude || !longitude || !description || !otp) {
+        if (
+            !first_name ||
+            !last_name ||
+            !citizen_phone ||
+            !street_area ||
+            !ward_id ||
+            !latitude ||
+            !longitude ||
+            !otp
+        ) {
             await client.query('ROLLBACK');
             return res.status(400).json({ error: 'Missing required fields' });
         }
+
 
         // Verify OTP
         const otpResult = await client.query(`
@@ -1171,20 +1347,47 @@ app.post('/api/public/complaints', upload.array('photos', 3), async (req, res) =
 
         // Create complaint
         const complaintResult = await client.query(`
-            INSERT INTO citizen_complaints (
-                citizen_name, citizen_phone, citizen_email,
-                location_name, ward_id, latitude, longitude,
-                description, status, is_verified
-            )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'verified', TRUE)
-            RETURNING *
-        `, [
-            citizen_name, citizen_phone, citizen_email,
-            location_name, ward_id, latitude, longitude,
-            description
-        ]);
+    INSERT INTO citizen_complaints (
+        first_name,
+        last_name,
+        citizen_phone,
+        citizen_email,
+        street_area,
+        landmark,
+        ward_id,
+        latitude,
+        longitude,
+        problems,
+        waste_types,
+        additional_notes,
+        status,
+        is_verified
+    )
+    VALUES (
+        $1, $2, $3, $4, $5, $6, $7, $8, $9,
+        $10::text[],
+        $11::text[],
+        $12,
+        'verified',
+        TRUE
+    )
+    RETURNING *
+`, [
+    first_name,
+    last_name,
+    citizen_phone,
+    citizen_email,
+    street_area,
+    landmark,
+    ward_id,
+    latitude,
+    longitude,
+    JSON.parse(problems || '[]'),
+    JSON.parse(waste_types || '[]'),
+    additional_notes || null
+]);
 
-        const complaint = complaintResult.rows[0];
+const complaint = complaintResult.rows[0];
 
         // Store photos if uploaded
         if (req.files && req.files.length > 0) {
@@ -1192,7 +1395,7 @@ app.post('/api/public/complaints', upload.array('photos', 3), async (req, res) =
                 await client.query(`
                     INSERT INTO complaint_photos (complaint_id, file_path, file_name)
                     VALUES ($1, $2, $3)
-                `, [complaint.id, file.path, file.filename]);
+                `, [complaint.id, getUrlPath(file.path), file.filename]);
             }
         }
 
@@ -1227,7 +1430,8 @@ app.get('/api/public/complaints/track/:trackingId', async (req, res) => {
         const result = await pool.query(`
             SELECT 
                 id,
-                location_name,
+                street_area,
+                landmark,
                 status,
                 created_at,
                 updated_at,
@@ -1266,6 +1470,7 @@ app.get('/api/complaints', authenticateToken, requireRole('officer', 'admin'), a
         let query = `
             SELECT 
                 c.*,
+                CONCAT(c.first_name, ' ', c.last_name) as citizen_name,
                 w.ward_name,
                 w.zone_name,
                 (SELECT COUNT(*) FROM complaint_photos WHERE complaint_id = c.id) as photo_count
@@ -1315,12 +1520,13 @@ app.get('/api/complaints/map', authenticateToken, requireRole('officer', 'admin'
         let query = `
             SELECT 
                 c.id,
-                c.location_name,
+                c.street_area as location_name,
+                c.landmark,
                 c.latitude,
                 c.longitude,
                 c.status,
                 c.created_at,
-                c.citizen_name,
+                CONCAT(c.first_name, ' ', c.last_name) as citizen_name,
                 w.ward_name,
                 (SELECT COUNT(*) FROM complaint_photos WHERE complaint_id = c.id) as photo_count
             FROM citizen_complaints c
@@ -1383,7 +1589,11 @@ app.get('/api/complaints/:id', authenticateToken, requireRole('officer', 'admin'
             WHERE complaint_id = $1
         `, [id]);
 
-        complaint.photos = photosResult.rows;
+        // Normalize all image paths
+        complaint.photos = photosResult.rows.map(p => ({
+            ...p,
+            file_path: getUrlPath(p.file_path)
+        }));
 
         res.json({ success: true, data: complaint });
     } catch (error) {
@@ -1426,12 +1636,12 @@ app.post('/api/complaints/:id/approve', authenticateToken, requireRole('officer'
         `, [
             gvp_code || `CR-${Date.now()}`,
             complaint.ward_id,
-            complaint.location_name,
+            complaint.street_area,
             complaint.latitude,
             complaint.longitude,
             assigned_worker_id,
             priority || 'medium',
-            complaint.description
+            complaint.additional_notes
         ]);
 
         const newGvp = gvpResult.rows[0];
@@ -1569,10 +1779,11 @@ app.get('/api/contractor/tasks', authenticateToken, requireContractor, async (re
         const result = await pool.query(`
             SELECT 
                 cc.id,
-                cc.location_name,
+                cc.street_area as location_name,
+                cc.landmark,
                 cc.latitude,
                 cc.longitude,
-                cc.description,
+                cc.additional_notes as description,
                 cc.created_at,
                 cc.contractor_id,
                 cc.contractor_status,
@@ -1613,10 +1824,11 @@ app.get('/api/contractor/tasks/:id', authenticateToken, requireContractor, async
         const taskResult = await pool.query(`
             SELECT 
                 cc.id,
-                cc.location_name,
+                cc.street_area as location_name,
+                cc.landmark,
                 cc.latitude,
                 cc.longitude,
-                cc.description,
+                cc.additional_notes as description,
                 cc.created_at,
                 cc.contractor_status,
                 cc.contractor_started_at,
@@ -1690,7 +1902,7 @@ app.post('/api/contractor/tasks/:id/start', authenticateToken, requireContractor
 
 // Complete task with photos
 app.post('/api/contractor/tasks/:id/complete', authenticateToken, requireContractor, 
-    upload.array('photos', 5), async (req, res) => {
+    upload, async (req, res) => {
     
     const client = await pool.connect();
     try {
@@ -1730,7 +1942,7 @@ app.post('/api/contractor/tasks/:id/complete', authenticateToken, requireContrac
             await client.query(`
                 INSERT INTO contractor_completion_photos (complaint_id, file_path, file_name, uploaded_by)
                 VALUES ($1, $2, $3, $4)
-            `, [id, file.path, file.filename, req.user.id]);
+            `, [id, getUrlPath(file.path), file.filename, req.user.id]);
         }
 
         await logAudit(req.user.id, 'complete_contractor_task', 'complaint', id, 
@@ -1761,10 +1973,11 @@ app.get('/api/officer/contractor-tasks', authenticateToken, requireRole('officer
         let query = `
             SELECT 
                 cc.id,
-                cc.location_name,
+                cc.street_area as location_name,
+                cc.landmark,
                 cc.latitude,
                 cc.longitude,
-                cc.description,
+                cc.additional_notes as description,
                 cc.contractor_status,
                 cc.contractor_completed_at,
                 cc.completion_notes,
@@ -1908,6 +2121,37 @@ app.get('/api/contractors', authenticateToken, requireRole('officer', 'admin'), 
         console.error('Fetch contractors error:', error);
         res.status(500).json({ error: 'Failed to fetch contractors' });
     }
+});
+
+// =====================================================
+// GLOBAL ERROR HANDLERS
+// =====================================================
+
+// Handle multer errors
+app.use((error, req, res, next) => {
+    if (error instanceof multer.MulterError) {
+        console.error('Multer error:', error);
+        return res.status(400).json({ error: `Upload error: ${error.message}` });
+    } else if (error) {
+        console.error('Middleware error:', error);
+        return res.status(500).json({ error: 'An error occurred' });
+    }
+    next();
+});
+
+// 404 handler
+app.use((req, res) => {
+    res.status(404).json({ error: 'Route not found' });
+});
+
+// Global uncaught error handler
+process.on('uncaughtException', (error) => {
+    console.error('❌ UNCAUGHT EXCEPTION:', error);
+    process.exit(1);
+});
+
+process.on('unhandledRejection', (reason, promise) => {
+    console.error('❌ UNHANDLED REJECTION:', reason);
 });
 
 // =====================================================

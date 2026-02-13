@@ -379,9 +379,7 @@
                     <p>Nagpur Municipal Corporation</p>
                 </div>
             </div>
-            <div class="header-buttons">
-                <a href="login.html" class="btn btn-primary">Staff Login</a>
-            </div>
+    
         </div>
     </div>
 
@@ -402,9 +400,15 @@
 
             <form id="complaintForm">
                 <div class="form-group">
-                    <label>Your Name *</label>
-                    <input type="text" id="citizenName" required placeholder="Enter your full name">
+                    <label>First Name *</label>
+                    <input type="text" id="firstName" required>
                 </div>
+
+                <div class="form-group">
+                    <label>Last Name *</label>
+                    <input type="text" id="lastName" required>
+                </div>
+
 
                 <div class="form-group">
                     <label>Mobile Number *</label>
@@ -417,9 +421,15 @@
                 </div>
 
                 <div class="form-group">
-                    <label>Location Name *</label>
-                    <input type="text" id="locationName" required placeholder="e.g., Near ABC Hospital, XYZ Road">
+                    <label>Street / Area *</label>
+                    <input type="text" id="streetArea" required placeholder="Enter street or area name">
                 </div>
+
+                <div class="form-group">
+                    <label>Landmark (Optional)</label>
+                    <input type="text" id="landmark" placeholder="Near temple, hospital, etc.">
+                </div>
+
 
                 <div class="form-group">
                     <label>Select Zone *</label>
@@ -442,9 +452,38 @@
                 </div>
 
                 <div class="form-group">
-                    <label>Describe the Issue *</label>
-                    <textarea id="description" required placeholder="Describe the garbage accumulation, frequency, etc."></textarea>
+                    <label>
+                        What kind of problems do you experience due to this GVP? <br>
+                        <small>या GVP मुळे तुम्हाला कोणत्या प्रकारच्या समस्या येतात?</small>
+                    </label>
+
+                    <div>
+                        <label><input type="checkbox" name="problems" value="Bad odour"> Bad odour / दुर्गंधी</label><br>
+                        <label><input type="checkbox" name="problems" value="Mosquitoes"> Mosquitoes / डास</label><br>
+                        <label><input type="checkbox" name="problems" value="Stray Animals"> Stray Animals / भटके प्राणी</label><br>
+                        <label><input type="checkbox" name="problems" value="Congestion"> Congestion / गर्दी</label><br>
+                        <label><input type="checkbox" name="problems" value="Other"> Other / इतर</label>
+                    </div>
                 </div>
+
+                <div class="form-group">
+                <label>
+                    What kind of waste do you observe at GVP spot? <br>
+                    <small>GVP स्पॉटवर तुम्हाला कोणत्या प्रकारचा कचरा दिसतो?</small>
+                </label>
+
+                <div>
+                    <label><input type="checkbox" name="wasteTypes" value="Wet Waste"> Wet Waste / ओला कचरा</label><br>
+                    <label><input type="checkbox" name="wasteTypes" value="Dry Waste"> Dry Waste - Plastic/Paper</label><br>
+                    <label><input type="checkbox" name="wasteTypes" value="Hazardous"> Domestic Hazardous</label><br>
+                    <label><input type="checkbox" name="wasteTypes" value="E-Waste"> E-Waste</label><br>
+                    <label><input type="checkbox" name="wasteTypes" value="Construction"> Construction Waste</label><br>
+                    <label><input type="checkbox" name="wasteTypes" value="Clothes"> Clothes</label><br>
+                    <label><input type="checkbox" name="wasteTypes" value="Carcasses"> Carcasses</label><br>
+                    <label><input type="checkbox" name="wasteTypes" value="Others"> Others</label>
+                </div>
+            </div>
+
 
                 <div class="form-group">
                     <label>Upload Photos (Optional)</label>
@@ -583,52 +622,71 @@
 
         // Form Submit
         document.getElementById('complaintForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            
-            const phone = document.getElementById('citizenPhone').value;
-            const latitude = document.getElementById('latitude').value;
-            const longitude = document.getElementById('longitude').value;
-            
-            if (!latitude || !longitude) {
-                showAlert('Please select a location on the map', 'error');
-                return;
-            }
-
-            // Store complaint data temporarily
-            tempComplaintData = {
-                citizen_name: document.getElementById('citizenName').value,
-                citizen_phone: phone,
-                citizen_email: document.getElementById('citizenEmail').value,
-                location_name: document.getElementById('locationName').value,
-                ward_id: document.getElementById('wardSelect').value,
-                latitude: latitude,
-                longitude: longitude,
-                description: document.getElementById('description').value,
-                photos: selectedPhotos
-            };
-
-            // Send OTP
-            try {
-                const response = await fetch(`${API_BASE_URL}/public/complaints/send-otp`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ phone })
-                });
-
-                const data = await response.json();
+                e.preventDefault();
                 
-                if (data.success) {
-                    document.getElementById('phoneDisplay').textContent = phone;
-                    document.getElementById('otpModal').classList.add('active');
-                    showAlert('OTP sent to your mobile number', 'success');
-                } else {
-                    showAlert(data.error || 'Failed to send OTP', 'error');
+                const phone = document.getElementById('citizenPhone').value;
+                const latitude = document.getElementById('latitude').value;
+                const longitude = document.getElementById('longitude').value;
+
+                if (!latitude || !longitude) {
+                    showAlert('Please select a location on the map', 'error');
+                    return;
                 }
-            } catch (error) {
-                console.error('Error sending OTP:', error);
-                showAlert('Failed to send OTP. Please try again.', 'error');
-            }
-        });
+
+                // Collect checkbox values
+                const selectedProblems = Array.from(
+                    document.querySelectorAll('input[name="problems"]:checked')
+                ).map(cb => cb.value);
+
+                const selectedWasteTypes = Array.from(
+                    document.querySelectorAll('input[name="wasteTypes"]:checked')
+                ).map(cb => cb.value);
+
+                // Optional: Require at least one problem selected
+                if (selectedProblems.length === 0) {
+                    showAlert('Please select at least one problem', 'error');
+                    return;
+                }
+
+                tempComplaintData = {
+                    first_name: document.getElementById('firstName').value,
+                    last_name: document.getElementById('lastName').value,
+                    citizen_phone: phone,
+                    citizen_email: document.getElementById('citizenEmail').value,
+                    street_area: document.getElementById('streetArea').value,
+                    landmark: document.getElementById('landmark').value,
+                    ward_id: document.getElementById('wardSelect').value,
+                    latitude: latitude,
+                    longitude: longitude,
+                    problems: JSON.stringify(selectedProblems),
+                    waste_types: JSON.stringify(selectedWasteTypes),
+                    additional_notes: document.getElementById('additionalNotes') 
+                        ? document.getElementById('additionalNotes').value 
+                        : "",
+                    photos: selectedPhotos
+                };
+
+                try {
+                    const response = await fetch(`${API_BASE_URL}/public/complaints/send-otp`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ phone })
+                    });
+
+                    const data = await response.json();
+                    
+                    if (data.success) {
+                        document.getElementById('phoneDisplay').textContent = phone;
+                        document.getElementById('otpModal').classList.add('active');
+                        showAlert('OTP sent to your mobile number', 'success');
+                    } else {
+                        showAlert(data.error || 'Failed to send OTP', 'error');
+                    }
+                } catch (error) {
+                    console.error('Error sending OTP:', error);
+                    showAlert('Failed to send OTP. Please try again.', 'error');
+                }
+            });
 
         // Verify OTP
         async function verifyOTP() {
