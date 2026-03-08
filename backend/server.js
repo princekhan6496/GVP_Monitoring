@@ -304,16 +304,30 @@ app.get('/api/auth/me', authenticateToken, async (req, res) => {
 // =====================================================
 // GVP ROUTES
 // =====================================================
-
 app.get('/api/gvp', authenticateToken, async (req, res) => {
     try {
         const { ward_id, status } = req.query;
+
         let query = `
-            SELECT g.*, w.ward_name, w.zone_name, u.full_name as worker_name,
-                   ar.trend_status, ar.cleaning_effectiveness
+            SELECT 
+                g.*, 
+                w.ward_name, 
+                w.zone_name, 
+                u.full_name as worker_name,
+
+                ar.trend_status, 
+                ar.cleaning_effectiveness,
+
+                lc.last_cleaned_at
+
             FROM gvp g
-            LEFT JOIN wards w ON g.ward_id = w.id
-            LEFT JOIN users u ON g.assigned_worker_id = u.id
+
+            LEFT JOIN wards w 
+                ON g.ward_id = w.id
+
+            LEFT JOIN users u 
+                ON g.assigned_worker_id = u.id
+
             LEFT JOIN LATERAL (
                 SELECT trend_status, cleaning_effectiveness
                 FROM analysis_result
@@ -321,9 +335,19 @@ app.get('/api/gvp', authenticateToken, async (req, res) => {
                 ORDER BY analysis_date DESC
                 LIMIT 1
             ) ar ON TRUE
+
+            LEFT JOIN LATERAL (
+                SELECT actual_completion_date AS last_cleaned_at
+                FROM cleaning_cycle
+                WHERE gvp_id = g.id 
+                AND status = 'completed'
+                ORDER BY actual_completion_date DESC
+                LIMIT 1
+            ) lc ON TRUE
+
             WHERE g.is_active = TRUE
         `;
-        
+
         const params = [];
         let paramIndex = 1;
 
@@ -331,7 +355,8 @@ app.get('/api/gvp', authenticateToken, async (req, res) => {
             query += ` AND g.assigned_worker_id = $${paramIndex}`;
             params.push(req.user.id);
             paramIndex++;
-        } else if (req.user.role === 'officer' && req.user.ward_id) {
+        } 
+        else if (req.user.role === 'officer' && req.user.ward_id) {
             query += ` AND g.ward_id = $${paramIndex}`;
             params.push(req.user.ward_id);
             paramIndex++;
@@ -349,13 +374,20 @@ app.get('/api/gvp', authenticateToken, async (req, res) => {
             paramIndex++;
         }
 
-        query += ' ORDER BY g.priority DESC, g.gvp_code';
+        query += ` ORDER BY g.priority DESC, g.gvp_code`;
 
         const result = await pool.query(query, params);
-        res.json({ success: true, data: result.rows });
+
+        res.json({
+            success: true,
+            data: result.rows
+        });
+
     } catch (error) {
         console.error('Fetch GVPs error:', error);
-        res.status(500).json({ error: 'Failed to fetch GVPs' });
+        res.status(500).json({
+            error: 'Failed to fetch GVPs'
+        });
     }
 });
 

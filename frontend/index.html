@@ -636,12 +636,10 @@
 
                 <!-- Map -->
                 <div class="form-group">
-                    <label>Location on Map *</label>
-                    <div id="map" class="map-container"></div>
                     <button type="button" class="btn btn-secondary" style="margin-top: 0.5rem;" onclick="getCurrentLocation()">
                         📍 Use My Current Location
                     </button>
-                    <p class="map-hint">Click on the map to mark the exact location of the garbage point</p>
+                    <p class="map-hint">Click on the button to mark the exact location of the garbage point</p>
                     <input type="hidden" id="latitude">
                     <input type="hidden" id="longitude">
                 </div>
@@ -716,13 +714,20 @@
 
                 <!-- Photo Upload -->
                 <div class="form-group">
-                    <label>Upload Photos (Max 3)</label>
-                    <div class="photo-upload" onclick="document.getElementById('photoInput').click()">
-                        <p>📸 Click to upload photos</p>
-                        <small>JPG, PNG - Max 5MB each</small>
-                    </div>
-                    <input type="file" id="photoInput" accept="image/*" multiple style="display: none;" onchange="handlePhotoUpload(event)">
-                    <div id="photoPreview" class="photo-preview"></div>
+                    <label>Take Photos (Max 3)</label>
+                <div class="photo-upload">
+                <button type="button" class="btn btn-primary" onclick="startCamera()">Open Camera</button>
+                </div>
+
+                <video id="cameraPreview" autoplay playsinline style="width:100%;display:none;border-radius:8px;"></video>
+
+                <button type="button" class="btn btn-success" onclick="capturePhoto()" id="captureBtn" style="display:none;margin-top:10px;">
+                Capture Photo
+                </button>
+
+                <canvas id="photoCanvas" style="display:none"></canvas>
+
+                <div id="photoPreview" class="photo-preview"></div>
                 </div>
 
                 <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 1rem;">
@@ -816,21 +821,7 @@
 
         // Initialize Map
         document.addEventListener('DOMContentLoaded', () => {
-            map = L.map('map').setView([21.1458, 79.0882], 13);
-            
-            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                attribution: '© OpenStreetMap contributors'
-            }).addTo(map);
-
-            map.on('click', (e) => {
-                if (marker) map.removeLayer(marker);
-                marker = L.marker(e.latlng).addTo(map);
-                document.getElementById('latitude').value = e.latlng.lat.toFixed(6);
-                document.getElementById('longitude').value = e.latlng.lng.toFixed(6);
-            });
-
             loadWards();
-            loadStats();
         });
 
         // Load Wards
@@ -875,28 +866,39 @@
         }
 
         // Handle Photo Upload
-        function handlePhotoUpload(event) {
-            const files = Array.from(event.target.files).slice(0, 3);
-            selectedPhotos = files;
-            
-            const preview = document.getElementById('photoPreview');
-            preview.innerHTML = '';
-            
-            files.forEach(file => {
+            function handlePhotoUpload(event) {
+
+                const file = event.target.files[0];
+
+                if (!file) return;
+
+                if (selectedPhotos.length >= 3) {
+                    showAlert("Maximum 3 photos allowed", "error");
+                    return;
+                }
+
+                selectedPhotos.push(file);
+
+                const preview = document.getElementById("photoPreview");
+
                 const reader = new FileReader();
-                reader.onload = (e) => {
-                    const img = document.createElement('img');
+
+                reader.onload = function(e) {
+
+                    const img = document.createElement("img");
                     img.src = e.target.result;
+
                     preview.appendChild(img);
                 };
-                reader.readAsDataURL(file);
-            });
-        }
 
+                reader.readAsDataURL(file);
+
+                event.target.value = "";
+            }
         // Form Submit
         document.getElementById('complaintForm').addEventListener('submit', async (e) => {
             e.preventDefault();
-            
+            stopCamera();
             const phone = document.getElementById('citizenPhone').value;
             const latitude = document.getElementById('latitude').value;
             const longitude = document.getElementById('longitude').value;
@@ -948,6 +950,7 @@
                 const data = await response.json();
                 
                 if (data.success) {
+                    stopCamera();
                     document.getElementById('phoneDisplay').textContent = phone;
                     document.getElementById('otpModal').classList.add('active');
                     showAlert('OTP sent to your mobile number', 'success');
@@ -1186,8 +1189,9 @@
             }, 5000);
         }
 
-        // Get Current Location
+                // Get Current Location
         function getCurrentLocation() {
+
             if (!navigator.geolocation) {
                 showAlert('Geolocation is not supported by your browser', 'error');
                 return;
@@ -1196,33 +1200,119 @@
             showAlert('Getting your location...', 'success');
 
             navigator.geolocation.getCurrentPosition(
+
                 (position) => {
+
                     const lat = position.coords.latitude;
                     const lng = position.coords.longitude;
-
-                    map.setView([lat, lng], 17);
-
-                    if (marker) {
-                        map.removeLayer(marker);
-                    }
-
-                    marker = L.marker([lat, lng]).addTo(map);
 
                     document.getElementById('latitude').value = lat.toFixed(6);
                     document.getElementById('longitude').value = lng.toFixed(6);
 
-                    showAlert('Location detected successfully!', 'success');
+                    showAlert('Location captured successfully!', 'success');
+
+                    console.log("Latitude:", lat);
+                    console.log("Longitude:", lng);
+
                 },
+
                 (error) => {
-                    showAlert('Unable to retrieve your location. Please allow location access.', 'error');
+
                     console.error(error);
+
+                    showAlert('Unable to retrieve your location. Please allow location access.', 'error');
+
                 },
+
                 {
                     enableHighAccuracy: true,
                     timeout: 10000,
                     maximumAge: 0
                 }
+
             );
+        }
+
+        //camera functionality
+        let cameraStream = null;
+
+        async function startCamera() {
+
+            if(selectedPhotos.length >= 3){
+                showAlert("Maximum 3 photos allowed", "error");
+                return;
+            }
+
+            try {
+
+                cameraStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: "environment" }
+                });
+
+                const video = document.getElementById("cameraPreview");
+                video.srcObject = cameraStream;
+
+                video.style.display = "block";
+                document.getElementById("captureBtn").style.display = "inline-block";
+
+            } catch (err) {
+
+                showAlert("Camera access denied", "error");
+                console.error(err);
+            }
+        }
+
+        function capturePhoto(){
+
+                    if(selectedPhotos.length >= 3){
+                        showAlert("Maximum 3 photos allowed", "error");
+                        return;
+                    }
+
+                    const video = document.getElementById("cameraPreview");
+                    const canvas = document.getElementById("photoCanvas");
+
+                    const ctx = canvas.getContext("2d");
+
+                    canvas.width = video.videoWidth;
+                    canvas.height = video.videoHeight;
+
+                    ctx.drawImage(video,0,0);
+
+                    canvas.toBlob(function(blob){
+
+                        const file = new File([blob],"photo.jpg",{type:"image/jpeg"});
+                        selectedPhotos.push(file);
+
+                        const img = document.createElement("img");
+                        img.src = URL.createObjectURL(blob);
+
+                        document.getElementById("photoPreview").appendChild(img);
+
+                    },"image/jpeg");
+
+                    if(selectedPhotos.length === 3){
+
+                        stopCamera();
+
+                    }
+                }
+
+            function stopCamera(){
+
+            const video = document.getElementById("cameraPreview");
+
+            if(video.srcObject){
+                video.srcObject.getTracks().forEach(track => track.stop());
+                video.srcObject = null;
+            }
+
+            cameraStream = null;
+
+            video.pause();
+            video.style.display = "none";
+
+            document.getElementById("captureBtn").style.display = "none";
         }
     </script>
 </body>

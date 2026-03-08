@@ -698,8 +698,9 @@
                                 <th>Location</th>
                                 <th>Zone</th>
                                 <th>Ward</th>
-                                <th>Status</th>
                                 <th>Priority</th>
+                                <th>Status</th>
+                                <th>Last Cleaned</th>
                                 <th>Assigned Worker</th>
                                 <th>Actions</th>
                             </tr>
@@ -1212,6 +1213,19 @@
         </div>
     </div>
 
+     <!-- Show GVP Modal -->
+        <div id="showGVPModal" class="modal">
+            <div class="modal-content" style="max-width:800px">
+
+            <div class="modal-header">
+            <h2>GVP Details</h2>
+            <button class="btn-close" onclick="closeModal('showGVPModal')">&times;</button>
+            </div>
+
+            <div id="gvpDetailsContainer"></div>
+
+            </div>
+            </div>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
     <script>
@@ -1470,11 +1484,16 @@
                     <td>${gvp.location_name}</td>
                     <td>N/A</td>
                     <td>${gvp.ward_name || 'N/A'}</td>
-                    <td><span class="badge badge-${gvp.status === 'clean' ? 'success' : gvp.status === 'overdue' ? 'danger' : 'warning'}">${gvp.status}</span></td>
                     <td><span class="badge badge-${gvp.priority === 'critical' || gvp.priority === 'high' ? 'danger' : 'success'}">${gvp.priority}</span></td>
+                    <td><span class="badge badge-${gvp.status === 'clean' ? 'success' : gvp.status === 'overdue' ? 'danger' : 'warning'}">${gvp.status}</span></td>
+                    <td>
+                    ${gvp.last_cleaned_at 
+                        ? formatDateTime(gvp.last_cleaned_at) 
+                        : 'Not cleaned yet'}
+                    </td>
                     <td>${gvp.worker_name || 'Unassigned'}</td>
                     <td class="action-btns">
-                        <button class="btn-action btn-edit" onclick="editGVP('${gvp.id}')">Edit</button>
+                        <button class="btn-action btn-edit" onclick="showGVP('${gvp.id}')">Show</button>
                     </td>
                 </tr>
             `).join('');
@@ -2600,6 +2619,114 @@
                 loadReportWards();
             });
 
+            // Show GVP details in modal
+            async function showGVP(gvpId) {
+
+                document.getElementById("showGVPModal").classList.add("show");
+                document.getElementById("gvpDetailsContainer").innerHTML = "Loading...";
+
+                try {
+
+                    const response = await fetch(`${API_BASE_URL}/gvp/${gvpId}`, {
+                        headers: {
+                            Authorization: `Bearer ${authToken}`
+                        }
+                    });
+
+                    const data = await response.json();
+
+                    if (!data.success) {
+                        document.getElementById("gvpDetailsContainer").innerHTML = "Failed to load GVP details";
+                        return;
+                    }
+
+                    const gvp = data.data;
+
+                    let cyclesHTML = "";
+
+                    if (gvp.recent_cycles && gvp.recent_cycles.length > 0) {
+
+                        cyclesHTML = gvp.recent_cycles.map(cycle => `
+                        
+                        <div style="border:1px solid #eee;padding:10px;margin-bottom:10px;border-radius:6px">
+
+                            <strong>Cycle #${cycle.cycle_number}</strong><br>
+                            Status: ${cycle.status}<br>
+                            Trend: ${cycle.trend_status || 'N/A'}<br>
+                            Effectiveness: ${cycle.cleaning_effectiveness || 'N/A'}
+
+                            <div style="display:flex;gap:10px;margin-top:10px">
+
+                                ${cycle.before_photo_path ? `
+                                    <div>
+                                        <small>Before</small><br>
+                                        <img src="http://localhost:5000/${cycle.before_photo_path}" 
+                                        style="width:120px;border-radius:5px">
+                                    </div>
+                                ` : ''}
+
+                                ${cycle.after_photo_path ? `
+                                    <div>
+                                        <small>After</small><br>
+                                        <img src="http://localhost:5000/${cycle.after_photo_path}" 
+                                        style="width:120px;border-radius:5px">
+                                    </div>
+                                ` : ''}
+
+                            </div>
+
+                        </div>
+                        
+                        `).join("");
+
+                    } else {
+
+                        cyclesHTML = "<p>No cleaning cycles found</p>";
+
+                    }
+
+                    document.getElementById("gvpDetailsContainer").innerHTML = `
+
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+
+                        <div><strong>GVP Code</strong><br>${gvp.gvp_code}</div>
+                        <div><strong>Status</strong><br>${gvp.status}</div>
+
+                        <div><strong>Priority</strong><br>${gvp.priority}</div>
+                        <div><strong>Ward</strong><br>${gvp.ward_name}</div>
+
+                        <div><strong>Worker</strong><br>${gvp.worker_name || "Unassigned"}</div>
+                        <div><strong>Worker Phone</strong><br>${gvp.worker_phone || "N/A"}</div>
+
+                        <div style="grid-column:1/3">
+                            <strong>Location</strong><br>
+                            ${gvp.location_name}
+                        </div>
+
+                        <div style="grid-column:1/3">
+                            <strong>Address</strong><br>
+                            ${gvp.address || "N/A"}
+                        </div>
+
+                    </div>
+
+                    <hr style="margin:20px 0">
+
+                    <h3>Recent Cleaning Cycles</h3>
+
+                    ${cyclesHTML}
+
+                    `;
+
+                } catch (error) {
+
+                    console.error(error);
+
+                    document.getElementById("gvpDetailsContainer").innerHTML =
+                        "Error loading GVP";
+
+                }
+            }
     </script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
         
