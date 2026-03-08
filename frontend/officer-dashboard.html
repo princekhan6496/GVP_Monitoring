@@ -1200,7 +1200,7 @@
                     <td><strong>${gvp.gvp_code}</strong></td>
                     <td>${gvp.location_name}</td>
                     <td><span class="status-badge status-${gvp.status}">${gvp.status}</span></td>
-                    <td>${gvp.trend_status ? `<span class="trend-badge trend-${gvp.trend_status}">${gvp.trend_status}</span>` : 'N/A'}</td>
+                    <td>${gvp.trend_status ? `<span class="trend-badge trend-${gvp.trend_status}">${gvp.trend_status === 'worsening' ? 'Hotspot' : gvp.trend_status}</span>` : 'N/A'}</td>
                     <td>${formatDate(gvp.updated_at)}</td>
                     <td>${gvp.worker_name || 'Unassigned'}</td>
                     <td><button class="btn-view" onclick="viewGVPDetails('${gvp.id}')">View</button></td>
@@ -1243,7 +1243,9 @@
 
             const trendHtml = Object.entries(trends).map(([trend, count]) => `
                 <div style="margin-bottom: 10px;">
-                    <span class="trend-badge trend-${trend}">${trend}</span>
+                    <span class="trend-badge trend-${trend}">
+                        ${trend === 'worsening' ? 'Hotspot' : trend}
+                    </span>
                     <strong style="margin-left: 10px;">${count}</strong>
                 </div>
             `).join('');

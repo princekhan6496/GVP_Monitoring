@@ -533,7 +533,37 @@
             }
         }
 
+        .btn-secondary {
+            background: white;
+            border: 1px solid #ddd;
+            color: #333;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.3s;
+        }
 
+        .btn-secondary:hover {
+            background: #f5f5f5;
+            border-color: #667eea;
+            color: #667eea;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
     </style>
 </head>
 <body>
@@ -556,10 +586,11 @@
         <div class="nav-tab active" onclick="switchTab('overview')">Overview</div>
         <div class="nav-tab" onclick="switchTab('users')">Users</div>
         <div class="nav-tab" onclick="switchTab('gvps')">GVPs</div>
-        <div class="nav-tab" onclick="switchTab('map')">Map View</div>
+        <div class="nav-tab" onclick="switchTab('map')">GVP Map</div>
         <div class="nav-tab" onclick="switchTab('complaint-map')">Complaint Map</div>
         <div class="nav-tab" onclick="switchTab('wards')">Wards</div>
         <div class="nav-tab" onclick="switchTab('analytics')">Analytics</div>
+        <div class="nav-tab" onclick="switchTab('reports')">Reports</div>
         <div class="nav-tab" onclick="switchTab('settings')">Settings</div>
         <div class="nav-tab" onclick="switchTab('audit')">Audit Log</div>
     </div>
@@ -665,6 +696,7 @@
                             <tr>
                                 <th>GVP Code</th>
                                 <th>Location</th>
+                                <th>Zone</th>
                                 <th>Ward</th>
                                 <th>Status</th>
                                 <th>Priority</th>
@@ -839,6 +871,150 @@
                 </div>
             </div>
         </div>
+
+        <!-- Reports Tab -->
+        <div id="tab-reports" class="tab-content">
+            <div class="section-card">
+                <div class="section-header">
+                    <h2> Government Report Generation</h2>
+                </div>
+                <p style="color: #666; margin-bottom: 20px;">
+                    Generate comprehensive reports for submission to government authorities with detailed analytics and insights.
+                </p>
+
+                <!-- Report Configuration Form -->
+                <div style="background: #f9f9f9; padding: 20px; border-radius: 8px; margin-bottom: 20px;">
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 15px;">
+                        
+                        <!-- Date Range -->
+                        <div>
+                            <label style="display: block; margin-bottom: 5px; font-weight: 600; color: #444;">From Date *</label>
+                            <input type="date" id="reportStartDate" style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 5px; font-size: 14px;">
+                        </div>
+
+                        <div>
+                            <label style="display: block; margin-bottom: 5px; font-weight: 600; color: #444;">To Date *</label>
+                            <input type="date" id="reportEndDate" style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 5px; font-size: 14px;">
+                        </div>
+
+                        <!-- Ward Filter -->
+                        <div>
+                            <label style="display: block; margin-bottom: 5px; font-weight: 600; color: #444;">Ward Filter</label>
+                            <select id="reportWardFilter" style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 5px; font-size: 14px;">
+                                <option value="all">All Wards</option>
+                            </select>
+                        </div>
+
+                        <!-- Report Type -->
+                        <div>
+                            <label style="display: block; margin-bottom: 5px; font-weight: 600; color: #444;">Report Type</label>
+                            <select id="reportType" style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 5px; font-size: 14px;" onchange="setReportDateRange()">
+                                <option value="custom">Custom Date Range</option>
+                                <option value="monthly">Monthly Report</option>
+                                <option value="quarterly">Quarterly Report</option>
+                                <option value="annual">Annual Report</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Quick Date Selectors -->
+                    <div style="display: flex; gap: 10px; margin-bottom: 15px; flex-wrap: wrap;">
+                        <button class="btn-secondary" onclick="setQuickDate('last7days')" style="padding: 8px 15px; font-size: 13px;">Last 7 Days</button>
+                        <button class="btn-secondary" onclick="setQuickDate('last30days')" style="padding: 8px 15px; font-size: 13px;">Last 30 Days</button>
+                        <button class="btn-secondary" onclick="setQuickDate('thisMonth')" style="padding: 8px 15px; font-size: 13px;">This Month</button>
+                        <button class="btn-secondary" onclick="setQuickDate('lastMonth')" style="padding: 8px 15px; font-size: 13px;">Last Month</button>
+                        <button class="btn-secondary" onclick="setQuickDate('thisQuarter')" style="padding: 8px 15px; font-size: 13px;">This Quarter</button>
+                        <button class="btn-secondary" onclick="setQuickDate('thisYear')" style="padding: 8px 15px; font-size: 13px;">This Year</button>
+                    </div>
+
+                    <!-- Generate Buttons -->
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <button class="btn-primary" onclick="generateReport('excel')" style="display: flex; align-items: center; gap: 8px;">
+                            📊 Generate Excel Report
+                        </button>
+                        <button class="btn-primary" onclick="generateReport('pdf')" style="display: flex; align-items: center; gap: 8px; background: #e74c3c;">
+                            📄 Generate PDF Report
+                        </button>
+                        <button class="btn-secondary" onclick="previewReportData()" style="display: flex; align-items: center; gap: 8px;">
+                            👁️ Preview Data
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Report Preview Section -->
+                <div id="reportPreviewSection" style="display: none;">
+                    <h3 style="margin-bottom: 15px; color: #333;">📋 Report Preview</h3>
+                    
+                    <!-- Executive Summary -->
+                    <div style="background: #e8f4f8; padding: 20px; border-radius: 8px; margin-bottom: 20px; border-left: 4px solid #2196f3;">
+                        <h4 style="margin-bottom: 10px; color: #1976d2;">Executive Summary</h4>
+                        <p id="executiveSummaryText" style="color: #555; line-height: 1.6;"></p>
+                    </div>
+
+                    <!-- Key Metrics Grid -->
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 20px;">
+                        <div style="background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                            <div style="font-size: 12px; color: #666; margin-bottom: 5px;">Total GVPs Identified</div>
+                            <div style="font-size: 24px; font-weight: bold; color: #667eea;" id="previewTotalGVPs">-</div>
+                        </div>
+                        <div style="background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                            <div style="font-size: 12px; color: #666; margin-bottom: 5px;">Cleaning Completion Rate</div>
+                            <div style="font-size: 24px; font-weight: bold; color: #4caf50;" id="previewCompletionRate">-</div>
+                        </div>
+                        <div style="background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                            <div style="font-size: 12px; color: #666; margin-bottom: 5px;">Reappearing GVPs</div>
+                            <div style="font-size: 24px; font-weight: bold; color: #ff9800;" id="previewReappearing">-</div>
+                        </div>
+                        <div style="background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                            <div style="font-size: 12px; color: #666; margin-bottom: 5px;">Citizen Complaints</div>
+                            <div style="font-size: 24px; font-weight: bold; color: #2196f3;" id="previewComplaints">-</div>
+                        </div>
+                        <div style="background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                            <div style="font-size: 12px; color: #666; margin-bottom: 5px;">Overdue GVPs</div>
+                            <div style="font-size: 24px; font-weight: bold; color: #f44336;" id="previewOverdue">-</div>
+                        </div>
+                        <div style="background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                            <div style="font-size: 12px; color: #666; margin-bottom: 5px;">Recurrence Rate</div>
+                            <div style="font-size: 24px; font-weight: bold; color: #ff5722;" id="previewRecurrenceRate">-</div>
+                        </div>
+                    </div>
+
+                    <!-- Detailed Sections -->
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 15px;">
+                        <!-- Monthly Trend -->
+                        <div style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                            <h4 style="margin-bottom: 15px; color: #333;">📈 Monthly GVP Discovery Trend</h4>
+                            <div id="monthlyTrendPreview"></div>
+                        </div>
+
+                        <!-- Ward Distribution -->
+                        <div style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                            <h4 style="margin-bottom: 15px; color: #333;">🗺️ Top 5 Wards by GVP Count</h4>
+                            <div id="wardDistributionPreview"></div>
+                        </div>
+
+                        <!-- Top Complaint Categories -->
+                        <div style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                            <h4 style="margin-bottom: 15px; color: #333;">📋 Top Complaint Categories</h4>
+                            <div id="complaintCategoriesPreview"></div>
+                        </div>
+
+                        <!-- Worker Performance -->
+                        <div style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                            <h4 style="margin-bottom: 15px; color: #333;">👷 Top 5 Workers Performance</h4>
+                            <div id="workerPerformancePreview"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Loading Indicator -->
+                <div id="reportLoadingIndicator" style="display: none; text-align: center; padding: 40px;">
+                    <div class="spinner"></div>
+                    <p style="margin-top: 15px; color: #666;">Generating report... Please wait</p>
+                </div>
+            </div>
+        </div>
+
         <!-- Settings Tab -->
         <div id="tab-settings" class="tab-content">
             <div class="section-card">
@@ -1148,24 +1324,37 @@
         }
 
         // Display trend distribution
-        function displayTrendDistribution(trends) {
+                function displayTrendDistribution(trends) {
             if (!trends || trends.length === 0) {
                 document.getElementById('trendChart').innerHTML = '<p>No trend data</p>';
                 return;
             }
 
-            const html = trends.map(trend => `
-                <div style="margin-bottom: 10px;">
-                    <span class="badge badge-${trend.trend_status === 'improving' ? 'success' : trend.trend_status === 'worsening' ? 'danger' : 'warning'}">
-                        ${trend.trend_status}
-                    </span>
-                    <strong style="margin-left: 10px;">${trend.count}</strong>
-                </div>
-            `).join('');
+            const html = trends.map(trend => {
+
+                // 🔥 Change display name here
+                let displayStatus = trend.trend_status === 'worsening'
+                    ? 'Hotspot'
+                    : trend.trend_status;
+
+                return `
+                    <div style="margin-bottom: 10px;">
+                        <span class="badge badge-${
+                            trend.trend_status === 'improving'
+                                ? 'success'
+                                : trend.trend_status === 'worsening'
+                                ? 'danger'
+                                : 'warning'
+                        }">
+                            ${displayStatus}
+                        </span>
+                        <strong style="margin-left: 10px;">${trend.count}</strong>
+                    </div>
+                `;
+            }).join('');
 
             document.getElementById('trendChart').innerHTML = html;
         }
-
         // Display top workers
         function displayTopWorkers(workers) {
             if (!workers || workers.length === 0) {
@@ -1279,6 +1468,7 @@
                 <tr>
                     <td><strong>${gvp.gvp_code}</strong></td>
                     <td>${gvp.location_name}</td>
+                    <td>N/A</td>
                     <td>${gvp.ward_name || 'N/A'}</td>
                     <td><span class="badge badge-${gvp.status === 'clean' ? 'success' : gvp.status === 'overdue' ? 'danger' : 'warning'}">${gvp.status}</span></td>
                     <td><span class="badge badge-${gvp.priority === 'critical' || gvp.priority === 'high' ? 'danger' : 'success'}">${gvp.priority}</span></td>
@@ -2117,6 +2307,298 @@
                 }
             }
         }
+
+        // =====================================================
+        // REPORT GENERATION FUNCTIONS
+        // =====================================================
+
+            // Initialize ward filter dropdown
+            async function loadReportWards() {
+                try {
+                    const response = await fetch(`${API_BASE_URL}/wards`, {
+                        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+                    });
+                    const data = await response.json();
+                    
+                    if (data.success) {
+                        const select = document.getElementById('reportWardFilter');
+                        data.data.forEach(ward => {
+                            const option = document.createElement('option');
+                            option.value = ward.id;
+                            option.textContent = `${ward.ward_name} (${ward.ward_number})`;
+                            select.appendChild(option);
+                        });
+                    }
+                } catch (error) {
+                    console.error('Error loading wards for report:', error);
+                }
+            }
+
+            // Set date range based on report type
+            function setReportDateRange() {
+                const reportType = document.getElementById('reportType').value;
+                const today = new Date();
+                let startDate, endDate;
+
+                switch (reportType) {
+                    case 'monthly':
+                        // Current month
+                        startDate = new Date(today.getFullYear(), today.getMonth(), 1);
+                        endDate = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+                        break;
+                    case 'quarterly':
+                        // Current quarter
+                        const quarter = Math.floor(today.getMonth() / 3);
+                        startDate = new Date(today.getFullYear(), quarter * 3, 1);
+                        endDate = new Date(today.getFullYear(), (quarter + 1) * 3, 0);
+                        break;
+                    case 'annual':
+                        // Current year
+                        startDate = new Date(today.getFullYear(), 0, 1);
+                        endDate = new Date(today.getFullYear(), 11, 31);
+                        break;
+                    default:
+                        return; // Custom - don't auto-set
+                }
+
+                document.getElementById('reportStartDate').value = formatDate(startDate);
+                document.getElementById('reportEndDate').value = formatDate(endDate);
+            }
+
+            // Quick date selection
+            function setQuickDate(period) {
+                const today = new Date();
+                let startDate, endDate = today;
+
+                switch (period) {
+                    case 'last7days':
+                        startDate = new Date(today);
+                        startDate.setDate(today.getDate() - 7);
+                        break;
+                    case 'last30days':
+                        startDate = new Date(today);
+                        startDate.setDate(today.getDate() - 30);
+                        break;
+                    case 'thisMonth':
+                        startDate = new Date(today.getFullYear(), today.getMonth(), 1);
+                        endDate = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+                        break;
+                    case 'lastMonth':
+                        startDate = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+                        endDate = new Date(today.getFullYear(), today.getMonth(), 0);
+                        break;
+                    case 'thisQuarter':
+                        const quarter = Math.floor(today.getMonth() / 3);
+                        startDate = new Date(today.getFullYear(), quarter * 3, 1);
+                        endDate = new Date(today.getFullYear(), (quarter + 1) * 3, 0);
+                        break;
+                    case 'thisYear':
+                        startDate = new Date(today.getFullYear(), 0, 1);
+                        endDate = new Date(today.getFullYear(), 11, 31);
+                        break;
+                }
+
+                document.getElementById('reportStartDate').value = formatDate(startDate);
+                document.getElementById('reportEndDate').value = formatDate(endDate);
+            }
+
+            // Format date to YYYY-MM-DD
+            function formatDate(date) {
+                const year = date.getFullYear();
+                const month = String(date.getMonth() + 1).padStart(2, '0');
+                const day = String(date.getDate()).padStart(2, '0');
+                return `${year}-${month}-${day}`;
+            }
+
+            // Preview report data
+            async function previewReportData() {
+                const startDate = document.getElementById('reportStartDate').value;
+                const endDate = document.getElementById('reportEndDate').value;
+                const wardId = document.getElementById('reportWardFilter').value;
+
+                if (!startDate || !endDate) {
+                    alert('Please select both start and end dates');
+                    return;
+                }
+
+                if (new Date(startDate) > new Date(endDate)) {
+                    alert('Start date cannot be after end date');
+                    return;
+                }
+
+                try {
+                    document.getElementById('reportLoadingIndicator').style.display = 'block';
+                    document.getElementById('reportPreviewSection').style.display = 'none';
+
+                    const response = await fetch(
+                        `${API_BASE_URL}/dashboard/admin/generate-report?startDate=${startDate}&endDate=${endDate}&wardId=${wardId}&format=json`,
+                        { headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` } }
+                    );
+
+                    const result = await response.json();
+
+                    if (result.success) {
+                        displayReportPreview(result.data);
+                    } else {
+                        alert('Failed to generate preview: ' + (result.error || 'Unknown error'));
+                    }
+                } catch (error) {
+                    console.error('Preview error:', error);
+                    alert('Failed to generate preview');
+                } finally {
+                    document.getElementById('reportLoadingIndicator').style.display = 'none';
+                }
+            }
+
+            // Display report preview
+            function displayReportPreview(data) {
+                const { reportData, executiveSummary } = data;
+
+                // Show preview section
+                document.getElementById('reportPreviewSection').style.display = 'block';
+
+                // Executive Summary
+                document.getElementById('executiveSummaryText').textContent = executiveSummary;
+
+                // Key Metrics
+                document.getElementById('previewTotalGVPs').textContent = reportData.gvpData.totalGVPs;
+                document.getElementById('previewCompletionRate').textContent = reportData.cleaningData.completionRate.toFixed(1) + '%';
+                document.getElementById('previewReappearing').textContent = reportData.recurrenceData.totalReappearing;
+                document.getElementById('previewComplaints').textContent = reportData.complaintData.totalComplaints;
+                document.getElementById('previewOverdue').textContent = reportData.cleaningData.overdueCount;
+                document.getElementById('previewRecurrenceRate').textContent = reportData.recurrenceData.recurrenceRate.toFixed(1) + '%';
+
+                // Monthly Trend
+                let monthlyHtml = '<div style="max-height: 200px; overflow-y: auto;">';
+                reportData.gvpData.monthlyTrend.forEach(item => {
+                    monthlyHtml += `
+                        <div style="display: flex; justify-content: space-between; padding: 8px; border-bottom: 1px solid #eee;">
+                            <span>${item.month}</span>
+                            <span style="font-weight: bold; color: #667eea;">${item.count}</span>
+                        </div>
+                    `;
+                });
+                monthlyHtml += '</div>';
+                document.getElementById('monthlyTrendPreview').innerHTML = monthlyHtml;
+
+                // Ward Distribution (Top 5)
+                let wardHtml = '<div>';
+                reportData.gvpData.wardDistribution.slice(0, 5).forEach(ward => {
+                    wardHtml += `
+                        <div style="display: flex; justify-content: space-between; padding: 8px; border-bottom: 1px solid #eee;">
+                            <span>${ward.ward_name}</span>
+                            <span style="font-weight: bold; color: #667eea;">${ward.count}</span>
+                        </div>
+                    `;
+                });
+                wardHtml += '</div>';
+                document.getElementById('wardDistributionPreview').innerHTML = wardHtml;
+
+                // Complaint Categories (Top 5)
+                let categoryHtml = '<div>';
+                if (reportData.complaintData.topCategories.length > 0) {
+                    reportData.complaintData.topCategories.slice(0, 5).forEach(cat => {
+                        categoryHtml += `
+                            <div style="display: flex; justify-content: space-between; padding: 8px; border-bottom: 1px solid #eee;">
+                                <span>${cat.problem}</span>
+                                <span style="font-weight: bold; color: #667eea;">${cat.count}</span>
+                            </div>
+                        `;
+                    });
+                } else {
+                    categoryHtml += '<p style="color: #999;">No complaint data available</p>';
+                }
+                categoryHtml += '</div>';
+                document.getElementById('complaintCategoriesPreview').innerHTML = categoryHtml;
+
+                // Worker Performance (Top 5)
+                let workerHtml = '<div>';
+                if (reportData.cleaningData.workerPerformance.length > 0) {
+                    reportData.cleaningData.workerPerformance.slice(0, 5).forEach(worker => {
+                        workerHtml += `
+                            <div style="padding: 8px; border-bottom: 1px solid #eee;">
+                                <div style="font-weight: bold;">${worker.full_name}</div>
+                                <div style="font-size: 12px; color: #666;">
+                                    ${worker.completed_gvps}/${worker.assigned_gvps} completed 
+                                    (${worker.completion_rate}%)
+                                </div>
+                            </div>
+                        `;
+                    });
+                } else {
+                    workerHtml += '<p style="color: #999;">No worker data available</p>';
+                }
+                workerHtml += '</div>';
+                document.getElementById('workerPerformancePreview').innerHTML = workerHtml;
+
+                // Scroll to preview
+                document.getElementById('reportPreviewSection').scrollIntoView({ behavior: 'smooth' });
+            }
+
+            // Generate report (Excel or PDF)
+            async function generateReport(format) {
+                const startDate = document.getElementById('reportStartDate').value;
+                const endDate = document.getElementById('reportEndDate').value;
+                const wardId = document.getElementById('reportWardFilter').value;
+                const reportType = document.getElementById('reportType').value;
+
+                if (!startDate || !endDate) {
+                    alert('Please select both start and end dates');
+                    return;
+                }
+
+                if (new Date(startDate) > new Date(endDate)) {
+                    alert('Start date cannot be after end date');
+                    return;
+                }
+
+                try {
+                    document.getElementById('reportLoadingIndicator').style.display = 'block';
+
+                    const url = `${API_BASE_URL}/dashboard/admin/generate-report?startDate=${startDate}&endDate=${endDate}&wardId=${wardId}&reportType=${reportType}&format=${format}`;
+                    
+                    const response = await fetch(url, {
+                        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+                    });
+
+                    if (!response.ok) {
+                        throw new Error('Failed to generate report');
+                    }
+
+                    // Download the file
+                    const blob = await response.blob();
+                    const downloadUrl = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = downloadUrl;
+                    a.download = `GVP_Report_${startDate}_to_${endDate}.${format === 'excel' ? 'xlsx' : 'pdf'}`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    window.URL.revokeObjectURL(downloadUrl);
+
+                    alert(`${format.toUpperCase()} report generated successfully!`);
+                } catch (error) {
+                    console.error('Report generation error:', error);
+                    alert('Failed to generate report: ' + error.message);
+                } finally {
+                    document.getElementById('reportLoadingIndicator').style.display = 'none';
+                }
+            }
+
+            // Call this when Reports tab is loaded
+            // Add to existing switchTab function or DOMContentLoaded
+            document.addEventListener('DOMContentLoaded', function() {
+                // Set default dates (current month)
+                const today = new Date();
+                const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
+                const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+                
+                document.getElementById('reportStartDate').value = formatDate(firstDay);
+                document.getElementById('reportEndDate').value = formatDate(lastDay);
+                
+                // Load wards for filter
+                loadReportWards();
+            });
 
     </script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>

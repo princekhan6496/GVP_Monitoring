@@ -15,6 +15,8 @@ require('dotenv').config();
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+const ExcelJS = require('exceljs');
+const PDFDocument = require('pdfkit');
 // =====================================================
 // DATABASE CONNECTION
 // =====================================================
@@ -2153,7 +2155,746 @@ process.on('uncaughtException', (error) => {
 process.on('unhandledRejection', (reason, promise) => {
     console.error('❌ UNHANDLED REJECTION:', reason);
 });
+// =====================================================
+// GOVERNMENT REPORT GENERATION MODULE - CORRECTED
+// Replace your existing report generation section with this
+// =====================================================
 
+// =====================================================
+// HELPER FUNCTIONS FOR REPORT GENERATION
+// =====================================================
+
+/**
+ * Calculate distance between two coordinates in meters
+ */
+function calculateDistance(lat1, lon1, lat2, lon2) {
+    const R = 6371e3; // Earth radius in meters
+    const φ1 = lat1 * Math.PI / 180;
+    const φ2 = lat2 * Math.PI / 180;
+    const Δφ = (lat2 - lat1) * Math.PI / 180;
+    const Δλ = (lon2 - lon1) * Math.PI / 180;
+
+    const a = Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
+        Math.cos(φ1) * Math.cos(φ2) *
+        Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+    return R * c; // Distance in meters
+}
+
+/**
+ * Detect reappearing GVPs - CORRECTED
+ */
+async function detectReappearingGVPs(pool, startDate, endDate, wardId = null) {
+    const PROXIMITY_THRESHOLD = 50; // 50 meters
+    const TIME_THRESHOLD = 90; // 90 days
+
+    let wardFilter = '';
+    let params = [startDate, endDate];
+    
+    if (wardId && wardId !== 'all') {
+        wardFilter = 'AND new_gvp.ward_id = $3';
+        params.push(parseInt(wardId)); // FIXED: Parse to integer
+    }
+
+    // FIXED: Uses is_active instead of removal_date, gvp_code instead of street_area
+    const query = `
+        WITH inactive_gvps AS (
+            SELECT 
+                id,
+                latitude,
+                longitude,
+                ward_id,
+                updated_at as deactivation_date,
+                gvp_code
+            FROM gvp
+            WHERE is_active = false 
+            AND updated_at IS NOT NULL
+        ),
+        new_gvps AS (
+            SELECT 
+                id,
+                latitude,
+                longitude,
+                ward_id,
+                created_at,
+                gvp_code
+            FROM gvp
+            WHERE created_at BETWEEN $1 AND $2
+            AND is_active = true
+            ${wardFilter}
+        )
+        SELECT 
+            new_gvp.id::text as new_gvp_id,
+            new_gvp.gvp_code as location,
+            new_gvp.ward_id,
+            new_gvp.created_at as reappeared_date,
+            inactive_gvp.id::text as original_gvp_id,
+            inactive_gvp.deactivation_date,
+            new_gvp.latitude as new_lat,
+            new_gvp.longitude as new_lng,
+            inactive_gvp.latitude as old_lat,
+            inactive_gvp.longitude as old_lng
+        FROM new_gvps new_gvp
+        CROSS JOIN inactive_gvps inactive_gvp
+        WHERE inactive_gvp.deactivation_date < new_gvp.created_at
+        AND new_gvp.created_at - inactive_gvp.deactivation_date <= INTERVAL '${TIME_THRESHOLD} days'
+    `;
+
+    const result = await pool.query(query, params);
+    
+    // Filter by distance
+    const reappearingGVPs = result.rows.filter(row => {
+        const distance = calculateDistance(
+            parseFloat(row.old_lat), 
+            parseFloat(row.old_lng),
+            parseFloat(row.new_lat), 
+            parseFloat(row.new_lng)
+        );
+        return distance <= PROXIMITY_THRESHOLD;
+    });
+
+    return reappearingGVPs;
+}
+
+/**
+ * Generate executive summary
+ */
+function generateExecutiveSummary(reportData) {
+    const { gvpData, cleaningData, recurrenceData, complaintData } = reportData;
+
+    let summary = `During the selected period, a total of ${gvpData.totalGVPs} GVPs were identified across ${gvpData.wardCount} wards. `;
+
+    if (cleaningData.completionRate >= 80) {
+        summary += `Cleaning efficiency is commendable at ${cleaningData.completionRate.toFixed(1)}%. `;
+    } else if (cleaningData.completionRate >= 60) {
+        summary += `Cleaning efficiency stands at ${cleaningData.completionRate.toFixed(1)}%, showing room for improvement. `;
+    } else {
+        summary += `Cleaning efficiency requires urgent attention at ${cleaningData.completionRate.toFixed(1)}%. `;
+    }
+
+    if (recurrenceData.recurrenceRate > 0) {
+        summary += `However, recurrence rate remains at ${recurrenceData.recurrenceRate.toFixed(1)}%, `;
+        
+        if (recurrenceData.topWards.length > 0) {
+            const topWardNames = recurrenceData.topWards.slice(0, 2).map(w => w.ward_name).join(' and ');
+            summary += `particularly concentrated in ${topWardNames}. `;
+        }
+    }
+
+    if (cleaningData.overdueCount > 0) {
+        summary += `Currently, ${cleaningData.overdueCount} GVPs are overdue for cleaning. `;
+    }
+
+    if (complaintData.totalComplaints > 0) {
+        summary += `Citizens filed ${complaintData.totalComplaints} complaints with a resolution rate of ${complaintData.resolutionRate.toFixed(1)}%. `;
+    }
+
+    if (gvpData.monthlyTrend.length > 1) {
+        const firstMonth = parseInt(gvpData.monthlyTrend[0].count) || 0;
+        const lastMonth = parseInt(gvpData.monthlyTrend[gvpData.monthlyTrend.length - 1].count) || 0;
+        const change = firstMonth > 0 ? ((lastMonth - firstMonth) / firstMonth * 100) : 0;
+        
+        if (change > 10) {
+            summary += `GVP discovery trend shows an increase of ${change.toFixed(1)}%, requiring strategic intervention.`;
+        } else if (change < -10) {
+            summary += `GVP discovery trend shows a positive decrease of ${Math.abs(change).toFixed(1)}%.`;
+        } else {
+            summary += `GVP discovery trend remains stable.`;
+        }
+    }
+
+    return summary;
+}
+
+// =====================================================
+// MAIN REPORT GENERATION ENDPOINT
+// =====================================================
+
+app.get('/api/dashboard/admin/generate-report', authenticateToken, requireRole('admin'), async (req, res) => {
+    try {
+        const { startDate, endDate, wardId, reportType, format = 'excel' } = req.query;
+
+        if (!startDate || !endDate) {
+            return res.status(400).json({ error: 'Start date and end date are required' });
+        }
+
+        const userId = req.user.userId;
+
+        // FIXED: Correct audit_log insert
+        await pool.query(
+            `INSERT INTO audit_log (user_id, action, entity_type, request_data) 
+             VALUES ($1, $2, $3, $4)`,
+            [userId, 'GENERATE_REPORT', 'report', 
+             JSON.stringify({ startDate, endDate, wardId, reportType, format })]
+        );
+
+        // =====================================================
+        // SECTION 1: GVP DISCOVERY DATA
+        // =====================================================
+
+        let wardFilter = '';
+        let params = [startDate, endDate];
+        
+        if (wardId && wardId !== 'all') {
+            wardFilter = 'AND g.ward_id = $3';
+            params.push(parseInt(wardId)); // FIXED: Parse to integer
+        }
+
+        // FIXED: Added is_active filter
+        const totalGVPsQuery = await pool.query(`
+            SELECT COUNT(*) as total
+            FROM gvp g
+            WHERE g.created_at BETWEEN $1 AND $2
+            AND g.is_active = TRUE
+            ${wardFilter}
+        `, params);
+
+        // FIXED: Added is_active filter
+        const monthlyGVPQuery = await pool.query(`
+            SELECT 
+                TO_CHAR(created_at, 'YYYY-MM') as month,
+                COUNT(*) as count
+            FROM gvp
+            WHERE created_at BETWEEN $1 AND $2
+            AND is_active = TRUE
+            ${wardFilter}
+            GROUP BY TO_CHAR(created_at, 'YYYY-MM')
+            ORDER BY month
+        `, params);
+
+        // FIXED: Added is_active filter
+        const wardGVPQuery = await pool.query(`
+            SELECT 
+                w.ward_name,
+                w.ward_number,
+                COUNT(g.id) as count
+            FROM wards w
+            LEFT JOIN gvp g ON w.id = g.ward_id 
+                AND g.created_at BETWEEN $1 AND $2
+                AND g.is_active = TRUE
+            ${wardId && wardId !== 'all' ? 'WHERE w.id = $3' : ''}
+            GROUP BY w.id, w.ward_name, w.ward_number
+            ORDER BY count DESC
+        `, wardId && wardId !== 'all' ? [startDate, endDate, parseInt(wardId)] : [startDate, endDate]);
+
+        // FIXED: Handle NULL values
+        const typeDistQuery = await pool.query(`
+            SELECT 
+                COALESCE(gvp_type, 'Not Specified') as gvp_type,
+                COUNT(*) as count
+            FROM gvp
+            WHERE created_at BETWEEN $1 AND $2
+            AND is_active = TRUE
+            ${wardFilter}
+            GROUP BY gvp_type
+            ORDER BY count DESC
+        `, params);
+
+        // ADDED: Priority distribution instead of non-existent location_type
+        const priorityDistQuery = await pool.query(`
+            SELECT 
+                priority,
+                COUNT(*) as count
+            FROM gvp
+            WHERE created_at BETWEEN $1 AND $2
+            AND is_active = TRUE
+            ${wardFilter}
+            GROUP BY priority
+            ORDER BY 
+                CASE priority 
+                    WHEN 'critical' THEN 1 
+                    WHEN 'high' THEN 2 
+                    WHEN 'medium' THEN 3 
+                    WHEN 'low' THEN 4 
+                END
+        `, params);
+
+        // FIXED: Removed non-existent fields, added priorityDistribution
+        const gvpData = {
+            totalGVPs: parseInt(totalGVPsQuery.rows[0].total) || 0,
+            monthlyTrend: monthlyGVPQuery.rows,
+            wardDistribution: wardGVPQuery.rows,
+            typeDistribution: typeDistQuery.rows,
+            priorityDistribution: priorityDistQuery.rows,
+            wardCount: wardGVPQuery.rows.filter(w => parseInt(w.count) > 0).length
+        };
+
+        // =====================================================
+        // SECTION 2: CLEANING PERFORMANCE
+        // =====================================================
+
+        // FIXED: Removed non-existent columns
+        const cleaningStatsQuery = await pool.query(`
+            SELECT 
+                COUNT(*) FILTER (WHERE status = 'clean') as cleaned_count,
+                COUNT(*) FILTER (WHERE status = 'overdue') as overdue_count,
+                COUNT(*) as total_gvps
+            FROM gvp
+            WHERE created_at BETWEEN $1 AND $2
+            AND is_active = TRUE
+            ${wardFilter}
+        `, params);
+
+        // FIXED: Get data from cleaning_cycle table
+        const completedCyclesQuery = await pool.query(`
+            SELECT 
+                COUNT(*) as cycles,
+                AVG(time_taken_minutes) as avg_time_minutes
+            FROM cleaning_cycle cc
+            JOIN gvp g ON cc.gvp_id = g.id
+            WHERE cc.actual_completion_date BETWEEN $1 AND $2
+            AND cc.status = 'completed'
+            AND g.is_active = TRUE
+            ${wardFilter}
+        `, params);
+
+        // FIXED: Pull from cleaning_cycle table
+        const workerPerfQuery = await pool.query(`
+            SELECT 
+                u.id::text as worker_id,
+                u.full_name,
+                u.ward_id,
+                COUNT(cc.id) as assigned_cycles,
+                COUNT(cc.id) FILTER (WHERE cc.status = 'completed') as completed_cycles,
+                ROUND(
+                    COUNT(cc.id) FILTER (WHERE cc.status = 'completed')::numeric / 
+                    NULLIF(COUNT(cc.id), 0) * 100, 2
+                ) as completion_rate,
+                AVG(cc.time_taken_minutes) FILTER (WHERE cc.status = 'completed') as avg_time_minutes
+            FROM users u
+            LEFT JOIN cleaning_cycle cc ON u.id = cc.worker_id 
+                AND cc.start_date BETWEEN $1 AND $2
+            LEFT JOIN gvp g ON cc.gvp_id = g.id
+            WHERE u.role = 'field_worker' AND u.is_active = TRUE
+            ${wardFilter}
+            GROUP BY u.id, u.full_name, u.ward_id
+            HAVING COUNT(cc.id) > 0
+            ORDER BY completion_rate DESC NULLS LAST
+            LIMIT 20
+        `, params);
+
+        // FIXED: Added is_active filter
+        const wardEfficiencyQuery = await pool.query(`
+            SELECT 
+                w.ward_name,
+                w.ward_number,
+                COUNT(g.id) as total_gvps,
+                COUNT(g.id) FILTER (WHERE g.status = 'clean') as cleaned,
+                ROUND(
+                    COUNT(g.id) FILTER (WHERE g.status = 'clean')::numeric / 
+                    NULLIF(COUNT(g.id), 0) * 100, 2
+                ) as efficiency
+            FROM wards w
+            LEFT JOIN gvp g ON w.id = g.ward_id 
+                AND g.created_at BETWEEN $1 AND $2
+                AND g.is_active = TRUE
+            ${wardId && wardId !== 'all' ? 'WHERE w.id = $3' : ''}
+            GROUP BY w.id, w.ward_name, w.ward_number
+            HAVING COUNT(g.id) > 0
+            ORDER BY efficiency DESC NULLS LAST
+        `, wardId && wardId !== 'all' ? [startDate, endDate, parseInt(wardId)] : [startDate, endDate]);
+
+        const cleaningStats = cleaningStatsQuery.rows[0];
+        const cycleStats = completedCyclesQuery.rows[0];
+        const totalGVPs = parseInt(cleaningStats.total_gvps) || 1;
+
+        // FIXED: Changed avgCleaningTime from days to minutes, removed totalRemoved
+        const cleaningData = {
+            totalCleaned: parseInt(cleaningStats.cleaned_count) || 0,
+            completionRate: ((parseInt(cleaningStats.cleaned_count) || 0) / totalGVPs) * 100,
+            avgCleaningTime: parseFloat(cycleStats.avg_time_minutes) || 0,
+            overdueCount: parseInt(cleaningStats.overdue_count) || 0,
+            completedCycles: parseInt(cycleStats.cycles) || 0,
+            workerPerformance: workerPerfQuery.rows,
+            wardEfficiency: wardEfficiencyQuery.rows
+        };
+
+        // =====================================================
+        // SECTION 3: REAPPEARING GVP ANALYSIS
+        // =====================================================
+
+        const reappearingGVPs = await detectReappearingGVPs(pool, startDate, endDate, wardId !== 'all' ? wardId : null);
+
+        // Top wards with recurrence
+        const wardRecurrence = {};
+        reappearingGVPs.forEach(gvp => {
+            wardRecurrence[gvp.ward_id] = (wardRecurrence[gvp.ward_id] || 0) + 1;
+        });
+
+        // FIXED: Handle empty wardRecurrence
+        let topWards = [];
+        if (Object.keys(wardRecurrence).length > 0) {
+            const topRecurringWardsQuery = await pool.query(`
+                SELECT id, ward_name, ward_number
+                FROM wards
+                WHERE id = ANY($1::int[])
+            `, [Object.keys(wardRecurrence).map(id => parseInt(id))]);
+
+            topWards = topRecurringWardsQuery.rows.map(ward => ({
+                ...ward,
+                recurrence_count: wardRecurrence[ward.id]
+            })).sort((a, b) => b.recurrence_count - a.recurrence_count);
+        }
+
+        // Locations with highest recurrence
+        const locationRecurrence = {};
+        reappearingGVPs.forEach(gvp => {
+            const key = gvp.location || 'Unknown';
+            locationRecurrence[key] = (locationRecurrence[key] || 0) + 1;
+        });
+
+        const topLocations = Object.entries(locationRecurrence)
+            .map(([location, count]) => ({ location, count }))
+            .sort((a, b) => b.count - a.count)
+            .slice(0, 10);
+
+        const recurrenceData = {
+            totalReappearing: reappearingGVPs.length,
+            recurrenceRate: totalGVPs > 0 ? (reappearingGVPs.length / totalGVPs) * 100 : 0,
+            topWards: topWards,
+            topLocations: topLocations,
+            details: reappearingGVPs.slice(0, 50)
+        };
+
+        // =====================================================
+        // SECTION 4: CITIZEN COMPLAINT ANALYTICS
+        // =====================================================
+
+        const complaintStatsQuery = await pool.query(`
+            SELECT 
+                COUNT(*) as total,
+                COUNT(*) FILTER (WHERE status = 'approved') as resolved,
+                AVG(
+                    CASE 
+                        WHEN updated_at IS NOT NULL AND status = 'approved'
+                        THEN EXTRACT(EPOCH FROM (updated_at - created_at)) / 86400
+                    END
+                ) as avg_resolution_days
+            FROM citizen_complaints
+            WHERE created_at BETWEEN $1 AND $2
+            ${wardFilter.replace('g.ward_id', 'ward_id')}
+        `, params);
+
+        // FIXED: Use unnest for text arrays, not jsonb
+        const complaintProblemsQuery = await pool.query(`
+            SELECT 
+                unnest(problems) as problem,
+                COUNT(*) as count
+            FROM citizen_complaints
+            WHERE created_at BETWEEN $1 AND $2
+            ${wardFilter.replace('g.ward_id', 'ward_id')}
+            AND problems IS NOT NULL
+            GROUP BY problem
+            ORDER BY count DESC
+            LIMIT 10
+        `, params).catch(() => ({ rows: [] }));
+
+        // FIXED: Use unnest for text arrays
+        const wasteTypeQuery = await pool.query(`
+            SELECT 
+                unnest(waste_types) as waste_type,
+                COUNT(*) as count
+            FROM citizen_complaints
+            WHERE created_at BETWEEN $1 AND $2
+            ${wardFilter.replace('g.ward_id', 'ward_id')}
+            AND waste_types IS NOT NULL
+            GROUP BY waste_type
+            ORDER BY count DESC
+            LIMIT 10
+        `, params).catch(() => ({ rows: [] }));
+
+        const complaintStats = complaintStatsQuery.rows[0];
+        const complaintData = {
+            totalComplaints: parseInt(complaintStats.total) || 0,
+            resolvedComplaints: parseInt(complaintStats.resolved) || 0,
+            resolutionRate: ((parseInt(complaintStats.resolved) || 0) / (parseInt(complaintStats.total) || 1)) * 100,
+            avgResolutionTime: parseFloat(complaintStats.avg_resolution_days) || 0,
+            topProblems: complaintProblemsQuery.rows || [],
+            wasteTypes: wasteTypeQuery.rows || []
+        };
+
+        // =====================================================
+        // SECTION 5: IMAGE & EVIDENCE RECORDS
+        // =====================================================
+
+        // FIXED: Correct table and column names
+        const imageStatsQuery = await pool.query(`
+            SELECT 
+                COUNT(DISTINCT gvp_id) FILTER (WHERE image_type = 'before') as before_images,
+                COUNT(DISTINCT gvp_id) FILTER (WHERE image_type = 'after') as after_images,
+                AVG(analysis_score) as avg_analysis_score
+            FROM images
+            WHERE uploaded_at BETWEEN $1 AND $2
+        `, [startDate, endDate]);
+
+        // FIXED: Get from analysis_result table
+        const trendDistQuery = await pool.query(`
+            SELECT 
+                trend_status,
+                COUNT(*) as count
+            FROM analysis_result ar
+            JOIN gvp g ON ar.gvp_id = g.id
+            WHERE ar.analysis_date BETWEEN $1 AND $2
+            AND g.is_active = TRUE
+            ${wardFilter}
+            GROUP BY trend_status
+        `, params).catch(() => ({ rows: [] }));
+
+        const imageStats = imageStatsQuery.rows[0];
+        const imageData = {
+            totalBeforeImages: parseInt(imageStats.before_images) || 0,
+            totalAfterImages: parseInt(imageStats.after_images) || 0,
+            avgAnalysisScore: parseFloat(imageStats.avg_analysis_score) || 0,
+            trendDistribution: trendDistQuery.rows || []
+        };
+
+        // =====================================================
+        // SECTION 6: MONTHLY TREND ANALYSIS
+        // =====================================================
+
+        // FIXED: Added is_active filter
+        const monthlyTrendsQuery = await pool.query(`
+            SELECT 
+                TO_CHAR(date_trunc('month', created_at), 'YYYY-MM') as month,
+                COUNT(*) as gvp_count,
+                COUNT(*) FILTER (WHERE status = 'clean') as cleaned_count,
+                COUNT(*) FILTER (WHERE status = 'overdue') as overdue_count
+            FROM gvp
+            WHERE created_at BETWEEN $1 AND $2
+            AND is_active = TRUE
+            ${wardFilter}
+            GROUP BY date_trunc('month', created_at)
+            ORDER BY month
+        `, params);
+
+        const monthlyComplaintsQuery = await pool.query(`
+            SELECT 
+                TO_CHAR(date_trunc('month', created_at), 'YYYY-MM') as month,
+                COUNT(*) as count
+            FROM citizen_complaints
+            WHERE created_at BETWEEN $1 AND $2
+            ${wardFilter.replace('g.ward_id', 'ward_id')}
+            GROUP BY date_trunc('month', created_at)
+            ORDER BY month
+        `, params);
+
+        const trendData = {
+            monthlyGVP: monthlyTrendsQuery.rows,
+            monthlyComplaints: monthlyComplaintsQuery.rows
+        };
+
+        // =====================================================
+        // SECTION 7: EXECUTIVE SUMMARY
+        // =====================================================
+
+        const reportData = {
+            gvpData,
+            cleaningData,
+            recurrenceData,
+            complaintData,
+            imageData,
+            trendData
+        };
+
+        const executiveSummary = generateExecutiveSummary(reportData);
+
+        // =====================================================
+        // GENERATE EXCEL OR PDF
+        // =====================================================
+
+        if (format === 'excel') {
+            const workbook = new ExcelJS.Workbook();
+            workbook.creator = 'Nagpur Municipal Corporation';
+            workbook.created = new Date();
+
+            // Sheet 1: Executive Summary
+            const summarySheet = workbook.addWorksheet('Executive Summary');
+            summarySheet.getCell('A1').value = 'Government Report - GVP Monitoring System';
+            summarySheet.getCell('A1').font = { bold: true, size: 16 };
+            summarySheet.getCell('A2').value = `Period: ${startDate} to ${endDate}`;
+            summarySheet.getCell('A2').font = { italic: true };
+            summarySheet.getCell('A4').value = 'Executive Summary';
+            summarySheet.getCell('A4').font = { bold: true, size: 14 };
+            summarySheet.getCell('A5').value = executiveSummary;
+            summarySheet.getCell('A5').alignment = { wrapText: true };
+            summarySheet.getColumn(1).width = 100;
+            summarySheet.getRow(5).height = 100;
+
+            // Sheet 2: GVP Summary
+            const gvpSheet = workbook.addWorksheet('GVP Summary');
+            gvpSheet.columns = [
+                { header: 'Metric', key: 'metric', width: 30 },
+                { header: 'Value', key: 'value', width: 20 }
+            ];
+            gvpSheet.addRows([
+                { metric: 'Total GVPs Identified', value: gvpData.totalGVPs },
+                { metric: 'Total Wards Covered', value: gvpData.wardCount },
+                { metric: 'Report Period', value: `${startDate} to ${endDate}` }
+            ]);
+            gvpSheet.addRow({});
+            gvpSheet.addRow({ metric: 'Monthly Breakdown', value: '' });
+            gvpData.monthlyTrend.forEach(row => {
+                gvpSheet.addRow({ metric: row.month, value: row.count });
+            });
+
+            // Sheet 3: Cleaning Performance
+            const cleaningSheet = workbook.addWorksheet('Cleaning Performance');
+            cleaningSheet.columns = [
+                { header: 'Metric', key: 'metric', width: 30 },
+                { header: 'Value', key: 'value', width: 20 }
+            ];
+            cleaningSheet.addRows([
+                { metric: 'Total GVPs Cleaned', value: cleaningData.totalCleaned },
+                { metric: 'Completion Rate', value: `${cleaningData.completionRate.toFixed(2)}%` },
+                { metric: 'Average Cleaning Time (minutes)', value: cleaningData.avgCleaningTime.toFixed(2) },
+                { metric: 'Overdue Count', value: cleaningData.overdueCount },
+                { metric: 'Completed Cycles', value: cleaningData.completedCycles }
+            ]);
+
+            // Sheet 4: Recurrence Analysis
+            const recurrenceSheet = workbook.addWorksheet('Recurrence Analysis');
+            recurrenceSheet.columns = [
+                { header: 'Metric', key: 'metric', width: 30 },
+                { header: 'Value', key: 'value', width: 20 }
+            ];
+            recurrenceSheet.addRows([
+                { metric: 'Total Reappearing GVPs', value: recurrenceData.totalReappearing },
+                { metric: 'Recurrence Rate', value: `${recurrenceData.recurrenceRate.toFixed(2)}%` }
+            ]);
+            if (recurrenceData.topWards.length > 0) {
+                recurrenceSheet.addRow({});
+                recurrenceSheet.addRow({ metric: 'Top Recurring Wards', value: '' });
+                recurrenceData.topWards.forEach(ward => {
+                    recurrenceSheet.addRow({ metric: ward.ward_name, value: ward.recurrence_count });
+                });
+            }
+
+            // Sheet 5: Complaint Analytics
+            const complaintSheet = workbook.addWorksheet('Complaint Analytics');
+            complaintSheet.columns = [
+                { header: 'Metric', key: 'metric', width: 30 },
+                { header: 'Value', key: 'value', width: 20 }
+            ];
+            complaintSheet.addRows([
+                { metric: 'Total Complaints', value: complaintData.totalComplaints },
+                { metric: 'Resolved Complaints', value: complaintData.resolvedComplaints },
+                { metric: 'Resolution Rate', value: `${complaintData.resolutionRate.toFixed(2)}%` },
+                { metric: 'Avg Resolution Time (days)', value: complaintData.avgResolutionTime.toFixed(2) }
+            ]);
+
+            // Sheet 6: Ward Comparison
+            const wardSheet = workbook.addWorksheet('Ward Comparison');
+            wardSheet.columns = [
+                { header: 'Ward Name', key: 'ward_name', width: 20 },
+                { header: 'Ward Number', key: 'ward_number', width: 15 },
+                { header: 'Total GVPs', key: 'count', width: 15 }
+            ];
+            wardSheet.addRows(gvpData.wardDistribution);
+
+            // Sheet 7: Worker Performance
+            const workerSheet = workbook.addWorksheet('Worker Performance');
+            workerSheet.columns = [
+                { header: 'Worker Name', key: 'full_name', width: 25 },
+                { header: 'Assigned Cycles', key: 'assigned_cycles', width: 18 },
+                { header: 'Completed', key: 'completed_cycles', width: 15 },
+                { header: 'Completion Rate %', key: 'completion_rate', width: 18 },
+                { header: 'Avg Time (min)', key: 'avg_time_minutes', width: 18 }
+            ];
+            workerSheet.addRows(cleaningData.workerPerformance);
+
+            // Generate and send
+            res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            res.setHeader('Content-Disposition', `attachment; filename=GVP_Report_${startDate}_to_${endDate}.xlsx`);
+            
+            await workbook.xlsx.write(res);
+            res.end();
+
+        } else if (format === 'pdf') {
+            const doc = new PDFDocument({ margin: 50 });
+            
+            res.setHeader('Content-Type', 'application/pdf');
+            res.setHeader('Content-Disposition', `attachment; filename=GVP_Report_${startDate}_to_${endDate}.pdf`);
+            
+            doc.pipe(res);
+
+            // Header
+            doc.fontSize(20).text('Nagpur Municipal Corporation', { align: 'center' });
+            doc.fontSize(16).text('GVP Monitoring System - Official Report', { align: 'center' });
+            doc.moveDown();
+            doc.fontSize(12).text(`Period: ${startDate} to ${endDate}`, { align: 'center' });
+            doc.moveDown(2);
+
+            // Executive Summary
+            doc.fontSize(14).text('Executive Summary', { underline: true });
+            doc.moveDown(0.5);
+            doc.fontSize(11).text(executiveSummary, { align: 'justify' });
+            doc.moveDown(2);
+
+            // GVP Discovery Data
+            doc.fontSize(14).text('Section 1: GVP Discovery Data', { underline: true });
+            doc.moveDown(0.5);
+            doc.fontSize(11);
+            doc.text(`Total GVPs Identified: ${gvpData.totalGVPs}`);
+            doc.text(`Total Wards: ${gvpData.wardCount}`);
+            doc.moveDown(1.5);
+
+            // Cleaning Performance
+            doc.fontSize(14).text('Section 2: Cleaning Performance', { underline: true });
+            doc.moveDown(0.5);
+            doc.fontSize(11);
+            doc.text(`Total Cleaned: ${cleaningData.totalCleaned}`);
+            doc.text(`Completion Rate: ${cleaningData.completionRate.toFixed(2)}%`);
+            doc.text(`Average Cleaning Time: ${cleaningData.avgCleaningTime.toFixed(2)} minutes`);
+            doc.text(`Overdue Count: ${cleaningData.overdueCount}`);
+            doc.moveDown(1.5);
+
+            // Recurrence Analysis
+            doc.fontSize(14).text('Section 3: Reappearing GVP Analysis', { underline: true });
+            doc.moveDown(0.5);
+            doc.fontSize(11);
+            doc.text(`Total Reappearing GVPs: ${recurrenceData.totalReappearing}`);
+            doc.text(`Recurrence Rate: ${recurrenceData.recurrenceRate.toFixed(2)}%`);
+            if (recurrenceData.topWards.length > 0) {
+                doc.moveDown(0.5);
+                doc.text('Top Wards with Recurrence:');
+                recurrenceData.topWards.slice(0, 5).forEach(ward => {
+                    doc.text(`  - ${ward.ward_name}: ${ward.recurrence_count} cases`);
+                });
+            }
+            doc.moveDown(1.5);
+
+            // Complaint Analytics
+            doc.fontSize(14).text('Section 4: Citizen Complaint Analytics', { underline: true });
+            doc.moveDown(0.5);
+            doc.fontSize(11);
+            doc.text(`Total Complaints: ${complaintData.totalComplaints}`);
+            doc.text(`Resolution Rate: ${complaintData.resolutionRate.toFixed(2)}%`);
+            doc.text(`Average Resolution Time: ${complaintData.avgResolutionTime.toFixed(2)} days`);
+            doc.moveDown(1.5);
+
+            // Footer
+            doc.fontSize(9).text('Developed by The Metropolitan Institute', {
+                align: 'center'
+            });
+
+            doc.end();
+        } else {
+            // Return JSON data
+            res.json({
+                success: true,
+                data: {
+                    reportData,
+                    executiveSummary
+                }
+            });
+        }
+
+    } catch (error) {
+        console.error('Report generation error:', error);
+        res.status(500).json({ error: 'Failed to generate report', details: error.message });
+    }
+});
 // =====================================================
 // START SERVER
 // =====================================================
