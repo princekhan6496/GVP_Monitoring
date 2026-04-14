@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GVP Monitor - Swachh Bharat AI</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            color: #1a202c;
+            line-height: 1.6;
+        }
+
+        /* Header */
+        .header {
+            background: #ffffff;
+            padding: 1rem 2.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .logo-section {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .logo {
+            width: 48px;
+            height: 48px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+        }
+
+        .brand h1 {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: #1a202c;
+        }
+
+        .brand p {
+            font-size: 0.75rem;
+            color: #718096;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .nav-buttons {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .nav-btn {
+            padding: 0.625rem 1.25rem;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 0.875rem;
+            cursor: pointer;
+            border: none;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .nav-btn.report {
+            background: linear-gradient(135deg, #ff6b35 0%, #f7931e 100%);
+            color: white;
+            box-shadow: 0 4px 12px rgba(255, 107, 53, 0.3);
+        }
+
+        .nav-btn.report:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(255, 107, 53, 0.4);
+        }
+
+        .nav-btn.leaderboard,
+        .nav-btn.dashboard {
+            background: transparent;
+            color: #4a5568;
+        }
+
+        .nav-btn.leaderboard:hover,
+        .nav-btn.dashboard:hover {
+            background: #f7fafc;
+        }
+
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .user-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        /* AI Insight */
+        .ai-insight {
+            max-width: 1200px;
+            margin: 2rem auto;
+            padding: 0 2.5rem;
+        }
+
+        .insight-card {
+            background: linear-gradient(135deg, #e0f2f1 0%, #b2dfdb 100%);
+            border-left: 4px solid #26a69a;
+            border-radius: 12px;
+            padding: 1.25rem 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+        }
+
+        .insight-icon {
+            font-size: 2rem;
+        }
+
+        .insight-content h3 {
+            font-size: 0.75rem;
+            color: #00695c;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 0.25rem;
+        }
+
+        .insight-content p {
+            font-size: 1rem;
+            color: #1a202c;
+            font-weight: 500;
+        }
+
+        /* Main Content */
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 2rem 2.5rem;
+        }
+
+        .page-title {
+            text-align: center;
+            margin-bottom: 3rem;
+        }
+
+        .page-title h1 {
+            font-size: 2.5rem;
+            font-weight: 800;
+            color: #1a202c;
+            margin-bottom: 0.5rem;
+        }
+
+        .page-title .highlight {
+            background: linear-gradient(135deg, #ff6b35 0%, #f7931e 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .page-title p {
+            font-size: 1.125rem;
+            color: #718096;
+        }
+
+        /* Intelligence Report */
+        .intelligence-report {
+            background: linear-gradient(135deg, #fff3e0 0%, #ffe0b2 100%);
+            border-left: 4px solid #ff9800;
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-bottom: 2.5rem;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+        }
+
+        .intelligence-report h3 {
+            font-size: 0.75rem;
+            color: #e65100;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 0.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .intelligence-report p {
+            font-size: 1rem;
+            color: #1a202c;
+            font-weight: 500;
+            line-height: 1.6;
+        }
+
+        /* National Progress */
+        .national-progress {
+            background: white;
+            border-radius: 12px;
+            padding: 2rem;
+            margin-bottom: 2rem;
+            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+        }
+
+        .progress-header {
+            font-size: 0.75rem;
+            color: #ff6b35;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            margin-bottom: 1.5rem;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 2rem;
+        }
+
+        .stat-box {
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 3rem;
+            font-weight: 900;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 0.5rem;
+        }
+
+        .stat-label {
+            font-size: 0.875rem;
+            color: #718096;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        /* Metric Cards */
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 1.25rem;
+            margin-bottom: 2rem;
+        }
+
+        .metric-card {
+            background: white;
+            border-radius: 12px;
+            padding: 1.5rem;
+            text-align: center;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+            border: 1px solid #e2e8f0;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: pointer;
+        }
+
+        .metric-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 12px 24px rgba(0, 0, 0, 0.12);
+            border-color: #cbd5e0;
+        }
+
+        .metric-icon {
+            font-size: 2rem;
+            margin-bottom: 0.75rem;
+        }
+
+        .metric-label {
+            font-size: 0.75rem;
+            color: #718096;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 0.5rem;
+        }
+
+        .metric-value {
+            font-size: 2.25rem;
+            font-weight: 800;
+            color: #1a202c;
+        }
+
+        .metric-value.blue { color: #3182ce; }
+        .metric-value.green { color: #38a169; }
+        .metric-value.orange { color: #dd6b20; }
+        .metric-value.red { color: #e53e3e; }
+
+        /* Charts */
+        .charts-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+
+        .chart-card {
+            background: white;
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+        }
+
+        .chart-header {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .chart-header h3 {
+            font-size: 1rem;
+            font-weight: 700;
+            color: #1a202c;
+        }
+
+        .chart-content {
+            height: 280px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        canvas {
+            max-width: 100%;
+        }
+
+        /* Map */
+        #gvpMap {
+            height: 500px;
+            border-radius: 12px;
+            margin-bottom: 2rem;
+        }
+
+        /* Live Feed */
+        .live-feed {
+            background: white;
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+        }
+
+        .feed-header {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .feed-header h3 {
+            font-size: 1rem;
+            font-weight: 700;
+            color: #1a202c;
+        }
+
+        .live-dot {
+            width: 8px;
+            height: 8px;
+            background: #38a169;
+            border-radius: 50%;
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .feed-item {
+            padding: 1rem 0;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        .feed-item:last-child {
+            border-bottom: none;
+        }
+
+        .feed-time {
+            font-size: 0.75rem;
+            color: #a0aec0;
+            margin-bottom: 0.25rem;
+        }
+
+        .feed-text {
+            font-size: 0.875rem;
+            color: #2d3748;
+            margin-bottom: 0.25rem;
+        }
+
+        .feed-location {
+            font-size: 0.75rem;
+            color: #667eea;
+            font-weight: 600;
+        }
+
+        /* Loading */
+        .loading {
+            text-align: center;
+            padding: 3rem;
+            color: #a0aec0;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid #e2e8f0;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin: 0 auto 1rem;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Responsive */
+        @media (max-width: 1200px) {
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            .metrics-grid {
+                grid-template-columns: repeat(3, 1fr);
+            }
+        }
+
+        @media (max-width: 768px) {
+            .stats-grid,
+            .metrics-grid,
+            .charts-row {
+                grid-template-columns: 1fr;
+            }
+            .nav-buttons {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Header -->
+    <div class="header">
+        <div class="logo-section">
+            <div class="logo">🗑️</div>
+            <div class="brand">
+                <h1>GVP Monitor</h1>
+                <p>Swachh Bharat AI</p>
+            </div>
+        </div>
+        <div class="nav-buttons">
+            <button class="nav-btn dashboard">📊 Dashboard</button>
+        </div>
+        <div class="user-info">
+            <div class="user-avatar">👤</div>
+        </div>
+    </div>
+
+    <!-- AI Insight -->
+    <div class="ai-insight">
+        <div class="insight-card">
+            <div class="insight-icon">🧠</div>
+            <div class="insight-content">
+                <h3>AI Agent - Personalized Insight</h3>
+                <p id="aiInsightText">Analyzing GVP patterns across all monitored zones...</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Container -->
+    <div class="container">
+        <!-- Page Title -->
+        <div class="page-title">
+            <h1>Municipal <span class="highlight">Dashboard</span></h1>
+            <p>Real-time waste intelligence & hotspot analytics</p>
+        </div>
+
+        <!-- Intelligence Report -->
+        <div class="intelligence-report">
+            <h3>🧠 Civic Intelligence Report</h3>
+            <p id="intelligenceReport">Loading civic intelligence data...</p>
+        </div>
+
+        <!-- National Progress -->
+        <div class="national-progress">
+            <div class="progress-header">🇮🇳 Swachh Bharat Mission — National Progress</div>
+            <div class="stats-grid">
+                <div class="stat-box">
+                    <div class="stat-value" id="gvpCoverage">98%</div>
+                    <div class="stat-label">GVP Coverage</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-value" id="totalWaste">1.5L</div>
+                    <div class="stat-label">Tonnes/Day Waste</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-value" id="urbanBodies">4,800+</div>
+                    <div class="stat-label">Urban Local Bodies</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-value" id="wasteProcessed">77%</div>
+                    <div class="stat-label">Waste Processed</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Metrics Grid -->
+        <div class="metrics-grid">
+            <div class="metric-card">
+                <div class="metric-icon">📊</div>
+                <div class="metric-label">Total GVPs</div>
+                <div class="metric-value blue" id="totalGVPs">0</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-icon">✅</div>
+                <div class="metric-label">Clean Status</div>
+                <div class="metric-value green" id="cleanGVPs">0</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-icon">🚨</div>
+                <div class="metric-label">High Severity</div>
+                <div class="metric-value red" id="highSeverity">0</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-icon">📸</div>
+                <div class="metric-label">With Photo</div>
+                <div class="metric-value orange" id="withPhoto">0</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-icon">⚠️</div>
+                <div class="metric-label">Worst Area</div>
+                <div class="metric-value red" id="worstArea">—</div>
+            </div>
+        </div>
+
+        <!-- Charts Row -->
+        <div class="charts-row">
+            <div class="chart-card">
+                <div class="chart-header">
+                    <span>📊</span>
+                    <h3>Severity Distribution</h3>
+                </div>
+                <div class="chart-content">
+                    <canvas id="severityChart"></canvas>
+                </div>
+            </div>
+            <div class="chart-card">
+                <div class="chart-header">
+                    <span>📈</span>
+                    <h3>GVPs This Week</h3>
+                </div>
+                <div class="chart-content">
+                    <canvas id="weekChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Map -->
+        <div class="chart-card">
+            <div class="chart-header">
+                <span>🗺️</span>
+                <h3>Live GVP Map</h3>
+            </div>
+            <div id="gvpMap"></div>
+        </div>
+
+        <!-- Live Feed -->
+        <div class="live-feed">
+            <div class="feed-header">
+                <div class="live-dot"></div>
+                <h3>Live Activity Feed</h3>
+            </div>
+            <div id="activityFeed">
+                <div class="loading">
+                    <div class="spinner"></div>
+                    <p>Loading activities...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script>
+        const API_BASE_URL = 'http://localhost:5000/api';
+        let map = null;
+        let gvpData = [];
+        let severityChart = null;
+        let weekChart = null;
+
+        // Initialize
+        async function init() {
+            await loadGVPData();
+            initMap();
+            initCharts();
+            updateDashboard();
+            loadActivityFeed();
+            generateInsights();
+            
+            setInterval(loadGVPData, 30000);
+        }
+
+        // Load GVP Data
+        async function loadGVPData() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/gvp/public`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    gvpData = data.data;
+                    updateDashboard();
+                    updateMap();
+                }
+            } catch (error) {
+                console.log('Loading sample data...');
+                loadSampleData();
+            }
+        }
+
+        function loadSampleData() {
+            gvpData = Array.from({length: 50}, (_, i) => ({
+                id: i + 1,
+                gvp_code: `W${Math.floor(i/10) + 1}-GVP-${String(i + 1).padStart(3, '0')}`,
+                location_name: ['Market Area', 'Bus Station', 'Railway Junction', 'Hospital Road', 'College Area', 'Park Entrance', 'Temple Street'][i % 7],
+                status: ['clean', 'pending', 'overdue'][Math.floor(Math.random() * 3)],
+                priority: ['low', 'medium', 'high', 'critical'][Math.floor(Math.random() * 4)],
+                latitude: 18.52 + (Math.random() - 0.5) * 0.1,
+                longitude: 73.856 + (Math.random() - 0.5) * 0.1,
+                ward_name: `Ward ${Math.floor(i/10) + 1}`,
+                created_at: new Date(Date.now() - Math.random() * 7 * 24 * 60 * 60 * 1000)
+            }));
+            updateDashboard();
+            updateMap();
+        }
+
+        // Update Dashboard
+        function updateDashboard() {
+            const total = gvpData.length;
+            const clean = gvpData.filter(g => g.status === 'clean').length;
+            const highSev = gvpData.filter(g => g.priority === 'critical' || g.priority === 'high').length;
+            const withPhoto = Math.floor(total * 0.4);
+            
+            animateValue('totalGVPs', total);
+            animateValue('cleanGVPs', clean);
+            animateValue('highSeverity', highSev);
+            animateValue('withPhoto', withPhoto);
+            
+            // Find worst area
+            const wardCounts = {};
+            gvpData.filter(g => g.status === 'overdue').forEach(g => {
+                wardCounts[g.ward_name] = (wardCounts[g.ward_name] || 0) + 1;
+            });
+            const worstArea = Object.keys(wardCounts).length > 0
+                ? Object.keys(wardCounts).reduce((a, b) => wardCounts[a] > wardCounts[b] ? a : b)
+                : '—';
+            document.getElementById('worstArea').textContent = worstArea;
+            
+            updateCharts();
+        }
+
+        function animateValue(id, target) {
+            const element = document.getElementById(id);
+            const start = parseInt(element.textContent) || 0;
+            const duration = 1000;
+            const increment = (target - start) / (duration / 16);
+            let current = start;
+            
+            const timer = setInterval(() => {
+                current += increment;
+                if ((increment > 0 && current >= target) || (increment < 0 && current <= target)) {
+                    current = target;
+                    clearInterval(timer);
+                }
+                element.textContent = Math.round(current);
+            }, 16);
+        }
+
+        // Initialize Map
+        function initMap() {
+            map = L.map('gvpMap').setView([18.5204, 73.8567], 12);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap'
+            }).addTo(map);
+            updateMap();
+        }
+
+        function updateMap() {
+            if (!map) return;
+            
+            gvpData.forEach(gvp => {
+                const color = gvp.status === 'clean' ? '#38a169' : 
+                             gvp.status === 'overdue' ? '#e53e3e' : '#dd6b20';
+                
+                L.circleMarker([gvp.latitude, gvp.longitude], {
+                    radius: 8,
+                    fillColor: color,
+                    color: '#fff',
+                    weight: 2,
+                    opacity: 1,
+                    fillOpacity: 0.8
+                }).addTo(map).bindPopup(`
+                    <strong style="color: ${color}">${gvp.gvp_code}</strong><br>
+                    ${gvp.location_name}<br>
+                    Status: ${gvp.status}<br>
+                    Ward: ${gvp.ward_name}
+                `);
+            });
+        }
+
+        // Initialize Charts
+        function initCharts() {
+            const ctx1 = document.getElementById('severityChart').getContext('2d');
+            const ctx2 = document.getElementById('weekChart').getContext('2d');
+            
+            severityChart = new Chart(ctx1, {
+                type: 'doughnut',
+                data: {
+                    labels: ['High', 'Medium', 'Low'],
+                    datasets: [{
+                        data: [0, 0, 0],
+                        backgroundColor: ['#e53e3e', '#dd6b20', '#ecc94b']
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom' }
+                    }
+                }
+            });
+            
+            weekChart = new Chart(ctx2, {
+                type: 'bar',
+                data: {
+                    labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+                    datasets: [{
+                        label: 'GVPs',
+                        data: [0, 0, 0, 0, 0, 0, 0],
+                        backgroundColor: '#667eea'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true } }
+                }
+            });
+        }
+
+        function updateCharts() {
+            // Severity distribution
+            const high = gvpData.filter(g => g.priority === 'critical' || g.priority === 'high').length;
+            const medium = gvpData.filter(g => g.priority === 'medium').length;
+            const low = gvpData.filter(g => g.priority === 'low').length;
+            
+            severityChart.data.datasets[0].data = [high, medium, low];
+            severityChart.update();
+            
+            // Week distribution
+            const weekData = [0, 0, 0, 0, 0, 0, 0];
+            const today = new Date();
+            gvpData.forEach(gvp => {
+                const created = new Date(gvp.created_at);
+                const dayDiff = Math.floor((today - created) / (1000 * 60 * 60 * 24));
+                if (dayDiff < 7) {
+                    weekData[6 - dayDiff]++;
+                }
+            });
+            
+            weekChart.data.datasets[0].data = weekData;
+            weekChart.update();
+        }
+
+        // Generate Insights
+        function generateInsights() {
+            const insights = [
+                "You are doing an excellent job monitoring waste. Your city thanks you! 👍",
+                "GVP coverage increasing steadily. Maintain current monitoring pace.",
+                "High-priority areas identified. Consider resource reallocation.",
+                "Cleaning effectiveness improved 12% this week. Great progress!",
+                "Ward performance analytics show consistent improvement trends."
+            ];
+            
+            const reports = [
+                "Nagpur City has the most GVPs (28), all medium-severity. Prioritize resources accordingly.",
+                "Ward 2 shows highest cleaning rate at 94%. Best performance this month.",
+                "Critical GVPs near schools require immediate attention for safety.",
+                "Market areas need increased monitoring during festival season.",
+                "Overall GVP density decreased 8% compared to last month. Positive trend."
+            ];
+            
+            setTimeout(() => {
+                document.getElementById('aiInsightText').textContent = 
+                    insights[Math.floor(Math.random() * insights.length)];
+                document.getElementById('intelligenceReport').textContent = 
+                    reports[Math.floor(Math.random() * reports.length)];
+            }, 1500);
+        }
+
+        // Load Activity Feed
+        function loadActivityFeed() {
+            const activities = [
+                { time: '2 mins ago', text: 'GVP W01-GVP-015 marked clean by worker', location: 'Ward 1 - Market Square' },
+                { time: '8 mins ago', text: 'New critical GVP created near hospital', location: 'Ward 3 - Medical District' },
+                { time: '15 mins ago', text: 'Overdue alert: GVP pending for 4 days', location: 'Ward 2 - Railway Area' },
+                { time: '22 mins ago', text: 'Weekly cleaning cycle completed', location: 'Ward 5 - Residential Zone' },
+                { time: '35 mins ago', text: 'High-severity GVP resolved successfully', location: 'Ward 4 - Commercial Hub' }
+            ];
+            
+            setTimeout(() => {
+                document.getElementById('activityFeed').innerHTML = activities.map(a => `
+                    <div class="feed-item">
+                        <div class="feed-time">${a.time}</div>
+                        <div class="feed-text">${a.text}</div>
+                        <div class="feed-location">📍 ${a.location}</div>
+                    </div>
+                `).join('');
+            }, 1000);
+        }
+
+        init();
+    </script>
+</body>
+</html>

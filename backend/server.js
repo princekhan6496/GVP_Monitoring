@@ -2927,6 +2927,28 @@ app.get('/api/dashboard/admin/generate-report', authenticateToken, requireRole('
         res.status(500).json({ error: 'Failed to generate report', details: error.message });
     }
 });
+//landing page
+app.get('/api/gvp/public', async (req, res) => {
+    try {
+        const query = `
+            SELECT g.id, g.gvp_code, g.location_name, g.latitude, g.longitude, 
+                   g.status, g.priority, g.created_at,
+                   w.ward_name, w.zone_name
+            FROM gvp g
+            LEFT JOIN wards w ON g.ward_id = w.id
+            WHERE g.is_active = TRUE
+            ORDER BY g.created_at DESC
+            LIMIT 100
+        `;
+        
+        const result = await pool.query(query);
+        res.json({ success: true, data: result.rows });
+    } catch (error) {
+        console.error('Fetch public GVPs error:', error);
+        res.status(500).json({ error: 'Failed to fetch GVPs' });
+    }
+});
+
 // =====================================================
 // START SERVER
 // =====================================================
