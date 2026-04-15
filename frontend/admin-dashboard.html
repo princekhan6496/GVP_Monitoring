@@ -772,7 +772,6 @@
                         <select id="complaintMapFilter" onchange="filterComplaintMap()">
                             <option value="all">All Complaints</option>
                             <option value="pending">Pending</option>
-                            <option value="verified">Verified</option>
                             <option value="approved">Approved</option>
                             <option value="rejected">Rejected</option>
                         </select>
@@ -2179,10 +2178,29 @@
         function filterComplaintMap() {
             const status = document.getElementById('complaintMapFilter').value;
             const ward = document.getElementById('wardMapFilter').value;
+            const dateFilter = document.getElementById('dateMapFilter').value;
+
+            // 🔥 IMPORTANT: use latest complaint date (not current system date)
+            const now = new Date(Math.max(...allComplaints.map(c => new Date(c.created_at))));
 
             filteredComplaints = allComplaints.filter(c => {
+
+                // ✅ STATUS
                 if (status !== 'all' && c.status !== status) return false;
+
+                // ✅ WARD
                 if (ward !== 'all' && c.ward_name !== ward) return false;
+
+                // ✅ DATE FILTER (NEW)
+                if (dateFilter !== 'all') {
+                    const complaintDate = new Date(c.created_at);
+                    const diffDays = (now - complaintDate) / (1000 * 60 * 60 * 24);
+
+                    if (dateFilter == '7' && diffDays > 7) return false;
+                    if (dateFilter == '30' && diffDays > 30) return false;
+                    if (dateFilter == '90' && diffDays > 90) return false;
+                }
+
                 return true;
             });
 
@@ -2224,7 +2242,9 @@
         function updateComplaintStats() {
             document.getElementById('mapTotalComplaints').textContent = filteredComplaints.length;
             document.getElementById('mapPendingComplaints').textContent =
-                filteredComplaints.filter(c => c.status === 'pending').length;
+                filteredComplaints.filter(c => 
+                c.status === 'pending' || c.status === 'verified'
+            ).length;
             document.getElementById('mapApprovedComplaints').textContent =
                 filteredComplaints.filter(c => c.status === 'approved').length;
             document.getElementById('mapRejectedComplaints').textContent =
@@ -2729,6 +2749,13 @@
 
                 }
             }
+            
+            function populateUserSelects() {
+            const workers = allUsers.filter(u => u.role === 'field_worker' && u.is_active);
+            document.getElementById('workerSelect').innerHTML = 
+                '<option value="">Select Worker</option>' + 
+                workers.map(w => `<option value="${w.id}">${w.full_name}</option>`).join('');
+        }
     </script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
         

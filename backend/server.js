@@ -188,9 +188,13 @@ const authenticateToken = async (req, res, next) => {
 
 const requireRole = (...allowedRoles) => {
     return (req, res, next) => {
-        if (!req.user || !allowedRoles.includes(req.user.role)) {
+        const userRole = req.user?.role?.trim().toLowerCase();
+
+        if (!userRole || !allowedRoles.includes(userRole)) {
+            console.log("❌ Role mismatch:", userRole, allowedRoles);
             return res.status(403).json({ error: 'Insufficient permissions' });
         }
+
         next();
     };
 };
@@ -787,7 +791,7 @@ app.get('/api/users', authenticateToken, requireRole('admin'), async (req, res) 
 });
 
 // Get field workers - accessible by officers to assign workers in their ward
-app.get('/api/workers', authenticateToken, requireRole(['admin', 'officer']), async (req, res) => {
+app.get('/api/workers', authenticateToken, requireRole('admin', 'officer'), async (req, res) => {
     try {
         let query = `
             SELECT u.id, u.username, u.full_name, u.ward_id, w.ward_name

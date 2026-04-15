@@ -870,7 +870,6 @@
                     <select id="complaintStatusFilter" onchange="filterComplaints()">
                         <option value="">All Status</option>
                         <option value="pending">Pending Review</option>
-                        <option value="verified">Verified</option>
                         <option value="approved">Approved</option>
                         <option value="rejected">Rejected</option>
                     </select>
@@ -887,7 +886,7 @@
                     <div class="stat-value" id="pendingComplaintsCount">0</div>
                 </div>
                 <div class="stat-card">
-                    <div class="stat-label">Verified</div>
+                    <div class="stat-label">Rejected</div>
                     <div class="stat-value" id="verifiedComplaintsCount">0</div>
                 </div>
                 <div class="stat-card">
@@ -1588,8 +1587,9 @@
 
         function updateComplaintStats(list) {
             document.getElementById('totalComplaintsCount').textContent = list.length;
-            document.getElementById('pendingComplaintsCount').textContent = list.filter(x => x.status === 'pending').length;
-            document.getElementById('verifiedComplaintsCount').textContent = list.filter(x => x.status === 'verified').length;
+            document.getElementById('pendingComplaintsCount').textContent = 
+            list.filter(x => ['pending', 'verified'].includes(x.status)).length;
+            document.getElementById('verifiedComplaintsCount').textContent = list.filter(x => x.status === 'rejected').length;
             document.getElementById('approvedComplaintsCount').textContent = list.filter(x => x.status === 'approved').length;
         }
 
