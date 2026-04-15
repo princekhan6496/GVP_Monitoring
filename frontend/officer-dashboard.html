@@ -873,6 +873,12 @@
                         <option value="approved">Approved</option>
                         <option value="rejected">Rejected</option>
                     </select>
+                    <select id="complaintDateFilter" onchange="filterComplaints()">
+                        <option value="all">All Time</option>
+                        <option value="7">Last 7 Days</option>
+                        <option value="30" selected>Last 30 Days</option>
+                        <option value="90">Last 90 Days</option>
+                    </select>
                 </div>
             </div>
 
@@ -1578,8 +1584,8 @@
                     ${x.landmark ? `Near ${x.landmark}<br>` : ''}
                     <small>${(x.problems || []).join(', ')}</small><br>
 
-                    <span class="complaint-status-badge status-${x.status}">
-                        ${x.status.toUpperCase()}
+                    <span class="complaint-status-badge status-${x.status === 'verified' ? 'pending' : x.status}">
+                        ${(x.status === 'verified' ? 'pending' : x.status).toUpperCase()}
                     </span>
                 </div>
             `).join('');
@@ -1594,8 +1600,32 @@
         }
 
         function filterComplaints() {
-            const v = document.getElementById('complaintStatusFilter').value;
-            displayComplaints(v ? allComplaints.filter(x => x.status === v) : allComplaints);
+            const status = document.getElementById('complaintStatusFilter').value;
+            const dateFilter = document.getElementById('complaintDateFilter').value;
+
+            // 🔥 IMPORTANT: use latest complaint date
+            const now = new Date(Math.max(...allComplaints.map(c => new Date(c.created_at))));
+
+            const filtered = allComplaints.filter(c => {
+
+                // ✅ STATUS FILTER
+                if (status && c.status !== status) return false;
+
+                // ✅ DATE FILTER
+                if (dateFilter !== 'all') {
+                    const complaintDate = new Date(c.created_at);
+                    const diffDays = (now - complaintDate) / (1000 * 60 * 60 * 24);
+
+                    if (dateFilter == '7' && diffDays > 7) return false;
+                    if (dateFilter == '30' && diffDays > 30) return false;
+                    if (dateFilter == '90' && diffDays > 90) return false;
+                }
+
+                return true;
+            });
+
+            displayComplaints(filtered);
+            updateComplaintStats(filtered);
         }
 
         async function viewComplaintDetails(id) {
