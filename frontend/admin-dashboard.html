@@ -696,6 +696,7 @@
                             <tr>
                                 <th>GVP Code</th>
                                 <th>Location</th>
+                                <th>PIN code</th>
                                 <th>Zone</th>
                                 <th>Ward</th>
                                 <th>Priority</th>
@@ -1482,6 +1483,7 @@
                 <tr>
                     <td><strong>${gvp.gvp_code}</strong></td>
                     <td>${gvp.location_name}</td>
+                    <td>N/A</td>
                     <td>N/A</td>
                     <td>${gvp.ward_name || 'N/A'}</td>
                     <td><span class="badge badge-${gvp.priority === 'critical' || gvp.priority === 'high' ? 'danger' : 'success'}">${gvp.priority}</span></td>
