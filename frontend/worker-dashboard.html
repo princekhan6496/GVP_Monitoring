@@ -552,7 +552,7 @@
         let gvpData = [];
         let currentFilter = 'all';
         let uploadContext = null; // {gvpId, cycleId, imageType}
-
+        let selectedFile = null;
         // Initialize
         document.addEventListener('DOMContentLoaded', () => {
             checkAuth();
@@ -761,20 +761,19 @@
 
         // Handle file
         function handleFile(file) {
-            // Validate file type
+            selectedFile = file; // 🔥 STORE FILE
+
             const validTypes = ['image/jpeg', 'image/jpg', 'image/png'];
             if (!validTypes.includes(file.type)) {
                 showUploadAlert('Please select a JPG or PNG image', 'error');
                 return;
             }
 
-            // Validate file size (5MB)
             if (file.size > 5 * 1024 * 1024) {
                 showUploadAlert('File size must be less than 5MB', 'error');
                 return;
             }
 
-            // Show preview
             const reader = new FileReader();
             reader.onload = (e) => {
                 document.getElementById('previewImg').src = e.target.result;
@@ -783,11 +782,10 @@
             };
             reader.readAsDataURL(file);
         }
-
         // Submit photo
         async function submitPhoto() {
             const fileInput = document.getElementById('fileInput');
-            const file = fileInput.files[0];
+            const file = selectedFile;
 
             if (!file) {
                 showUploadAlert('Please select a file', 'error');
@@ -852,6 +850,7 @@
             document.getElementById('uploadArea').style.display = 'block';
             document.getElementById('imagePreview').style.display = 'none';
             document.getElementById('uploadAlert').innerHTML = '';
+            selectedFile = null;
         }
 
         // Show upload alert

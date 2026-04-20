@@ -1444,6 +1444,9 @@
             if (tabName === 'complaints') {
                 loadComplaints();
             }
+            if (tabName === 'alerts') {
+                loadAlerts();
+            }
 
         }
 
@@ -2015,7 +2018,41 @@
                 submitBtn.textContent = 'Create GVP';
             }
         }
+        
+        async function loadAlerts() {
+            const container = document.getElementById('allAlerts');
 
+            container.innerHTML = '<div class="loading">Loading alerts...</div>';
+
+            try {
+                const res = await fetch(`${API_BASE_URL}/officer/alerts`, {
+                    headers: { Authorization: `Bearer ${authToken}` }
+                });
+
+                const data = await res.json();
+
+                if (!data.success || !data.data || data.data.length === 0) {
+                    container.innerHTML = '<p>No alerts</p>';
+                    return;
+                }
+
+                container.innerHTML = data.data.map(c => `
+                    <div class="alert-item critical">
+                        <div class="alert-title">
+                            ⚠️ Complaint Pending > 3 Days
+                        </div>
+                        <div class="alert-details">
+                            ${c.street_area || 'Unknown location'} - ${c.ward_name || ''}<br>
+                            Not completed by contractor
+                        </div>
+                    </div>
+                `).join('');
+
+            } catch (err) {
+                console.error("Alert load error:", err);
+                container.innerHTML = '<p style="color:red;">Failed to load alerts</p>';
+            }
+        }
     </script>
 </body>
 </html>

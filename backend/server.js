@@ -508,7 +508,7 @@ app.get('/api/cycles/:cycleId/images', authenticateToken, async (req, res) => {
     }
 });
 
-app.post('/api/gvp', authenticateToken, requireRole(['admin', 'officer']), async (req, res) => {
+app.post('/api/gvp', authenticateToken, requireRole('admin', 'officer'), async (req, res) => {
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
@@ -1053,9 +1053,12 @@ app.post('/api/images/upload', authenticateToken, requireRole('field_worker'),
 
         const { gvp_id, cycle_id, image_type, gps_latitude, gps_longitude } = req.body;
         let cycleIdToUse = null;
-        if (!req.file) {
+
+        if (!req.files || req.files.length === 0) {
             return res.status(400).json({ error: 'No file uploaded' });
         }
+
+        const file = req.files[0]; // ✅ USE THIS EVERYWHERE
 
         if (!gvp_id || !image_type || !['before', 'after'].includes(image_type)) {
             return res.status(400).json({ error: 'Invalid parameters' });
@@ -1068,12 +1071,11 @@ app.post('/api/images/upload', authenticateToken, requireRole('field_worker'),
 
         if (gvpCheck.rows.length === 0) {
             await client.query('ROLLBACK');
-            await fs.unlink(req.file.path);
+            await fs.unlink(file.path); // ✅ FIXED
             return res.status(403).json({ error: 'GVP not assigned to you' });
         }
 
-
-        const fileBuffer = await fs.readFile(req.file.path);
+        const fileBuffer = await fs.readFile(file.path); // ✅ FIXED
         const imageHash = crypto.createHash('sha256').update(fileBuffer).digest('hex');
 
         const dupCheck = await client.query(
@@ -1082,7 +1084,7 @@ app.post('/api/images/upload', authenticateToken, requireRole('field_worker'),
         );
 
         if (dupCheck.rows.length > 0) {
-            await fs.unlink(req.file.path);
+            await fs.unlink(file.path); // ✅ FIXED
             return res.status(400).json({ error: 'Duplicate image detected' });
         }
 
@@ -1102,17 +1104,16 @@ app.post('/api/images/upload', authenticateToken, requireRole('field_worker'),
                  VALUES (
                     $1,
                     COALESCE(
-                (SELECT MAX(cycle_number) FROM cleaning_cycle WHERE gvp_id = $1),
-                0
-                            ) + 1,
-                'pending'
-                        )
-                    RETURNING id`,
+                        (SELECT MAX(cycle_number) FROM cleaning_cycle WHERE gvp_id = $1),
+                        0
+                    ) + 1,
+                    'pending'
+                )
+                RETURNING id`,
                 [gvp_id]
                 );
 
-        cycleIdToUse = newCycle.rows[0].id;
-
+                cycleIdToUse = newCycle.rows[0].id;
             }
         }
 
@@ -1121,9 +1122,20 @@ app.post('/api/images/upload', authenticateToken, requireRole('field_worker'),
              file_size_kb, image_hash, mime_type, uploaded_by, gps_latitude, gps_longitude, device_id)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
              RETURNING *`,
-            [gvp_id, cycleIdToUse, image_type, getUrlPath(req.file.path), req.file.filename,
-             Math.round(req.file.size / 1024), imageHash, req.file.mimetype,
-             req.user.id, gps_latitude, gps_longitude, req.user.device_id || null]
+            [
+                gvp_id,
+                cycleIdToUse,
+                image_type,
+                getUrlPath(file.path), // ✅ FIXED
+                file.filename,         // ✅ FIXED
+                Math.round(file.size / 1024), // ✅ FIXED
+                imageHash,
+                file.mimetype,         // ✅ FIXED
+                req.user.id,
+                gps_latitude,
+                gps_longitude,
+                req.user.device_id || null
+            ]
         );
 
         const newImage = imageResult.rows[0];
@@ -1175,6 +1187,7 @@ app.post('/api/images/upload', authenticateToken, requireRole('field_worker'),
 
         await logAudit(req.user.id, 'upload_photo', 'image', newImage.id, 
                       { gvp_id, image_type }, req.ip);
+
         await client.query('COMMIT');
 
         res.status(201).json({ 
@@ -1185,11 +1198,14 @@ app.post('/api/images/upload', authenticateToken, requireRole('field_worker'),
 
     } catch (error) {
         await client.query('ROLLBACK');
-        if (req.file) {
-            await fs.unlink(req.file.path).catch(console.error);
+
+        if (req.files && req.files[0]) { // ✅ FIXED
+            await fs.unlink(req.files[0].path).catch(console.error);
         }
+
         console.error('Upload error:', error);
         res.status(500).json({ error: 'Failed to upload photo' });
+
     } finally {
         client.release();
     }
@@ -1794,6 +1810,45 @@ app.get('/api/analytics/advanced', authenticateToken, requireRole('admin'), asyn
     }
 });
 
+app.get('/api/officer/alerts', authenticateToken, requireRole('officer', 'admin'), async (req, res) => {
+    try {
+        let query = `
+            SELECT c.*, w.ward_name
+            FROM citizen_complaints c
+            JOIN wards w ON c.ward_id = w.id
+            WHERE c.status = 'approved'
+            AND c.contractor_status IS DISTINCT FROM 'completed'
+            AND c.contractor_assigned_at IS NOT NULL
+            AND NOW() - c.contractor_assigned_at >= INTERVAL '3 days'
+        `;
+
+        const params = [];
+
+        // 🔥 Officer sees only their ward
+        if (req.user.role === 'officer' && req.user.ward_id) {
+            query += ` AND c.ward_id = $1`;
+            params.push(req.user.ward_id);
+        }
+
+        query += ` ORDER BY c.contractor_assigned_at ASC`;
+
+        const result = await pool.query(query, params);
+
+        console.log("ALERTS FOUND:", result.rows.length); // debug
+
+        res.json({
+            success: true,
+            data: result.rows
+        });
+
+    } catch (error) {
+        console.error('Alert API error:', error);
+        res.status(500).json({
+            success: false,
+            error: 'Failed to fetch alerts'
+        });
+    }
+});
 // =====================================================
 // CONTRACTOR PORTAL ROUTES
 // Add these routes to server-complete.js
