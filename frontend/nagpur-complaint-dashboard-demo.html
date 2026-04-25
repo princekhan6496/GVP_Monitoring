@@ -1,0 +1,1337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nagpur Complaint Dashboard - Demo</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            color: #1a202c;
+        }
+
+        /* Header */
+        .header {
+            background: white;
+            padding: 1.25rem 2.5rem;
+            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .header-content {
+            max-width: 1600px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .logo-section {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .logo {
+            width: 50px;
+            height: 50px;
+            background: linear-gradient(135deg, #ff6b35 0%, #f7931e 100%);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 26px;
+        }
+
+        .brand h1 {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: #1a202c;
+        }
+
+        .brand p {
+            font-size: 0.75rem;
+            color: #718096;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 1.5rem;
+        }
+
+        .demo-badge {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 0.5rem 1rem;
+            border-radius: 20px;
+            font-size: 0.875rem;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+        }
+
+        .time-display {
+            font-size: 0.875rem;
+            color: #718096;
+            font-weight: 600;
+        }
+
+        /* Container */
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+            padding: 2rem 2.5rem;
+        }
+
+        /* Page Title */
+        .page-title {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+
+        .page-title h1 {
+            font-size: 2.5rem;
+            font-weight: 900;
+            color: #1a202c;
+            margin-bottom: 0.5rem;
+        }
+
+        .page-title .highlight {
+            background: linear-gradient(135deg, #ff6b35 0%, #f7931e 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .page-title p {
+            font-size: 1.125rem;
+            color: #718096;
+        }
+
+        /* Overview Cards */
+        .overview-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+
+        .overview-card {
+            background: white;
+            border-radius: 12px;
+            padding: 1.75rem;
+            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+            border-left: 4px solid transparent;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: pointer;
+        }
+
+        .overview-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 12px 24px rgba(0, 0, 0, 0.12);
+        }
+
+        .overview-card.total { border-left-color: #667eea; }
+        .overview-card.pending { border-left-color: #f59e0b; }
+        .overview-card.resolved { border-left-color: #10b981; }
+        .overview-card.rejected { border-left-color: #ef4444; }
+
+        .overview-label {
+            font-size: 0.875rem;
+            color: #718096;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 0.75rem;
+        }
+
+        .overview-value {
+            font-size: 3rem;
+            font-weight: 900;
+            margin-bottom: 0.5rem;
+        }
+
+        .overview-card.total .overview-value { color: #667eea; }
+        .overview-card.pending .overview-value { color: #f59e0b; }
+        .overview-card.resolved .overview-value { color: #10b981; }
+        .overview-card.rejected .overview-value { color: #ef4444; }
+
+        .overview-footer {
+            font-size: 0.75rem;
+            color: #a0aec0;
+        }
+
+        /* Platform Cards */
+        .platform-section {
+            margin-bottom: 2rem;
+        }
+
+        .section-header {
+            margin-bottom: 1.5rem;
+        }
+
+        .section-header h2 {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #1a202c;
+            margin-bottom: 0.5rem;
+        }
+
+        .section-header p {
+            font-size: 0.875rem;
+            color: #718096;
+        }
+
+        .platform-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 1.25rem;
+        }
+
+        .platform-card {
+            background: white;
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+            border: 2px solid #e2e8f0;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .platform-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, var(--platform-color), transparent);
+        }
+
+        .platform-card:hover {
+            transform: translateY(-6px);
+            box-shadow: 0 16px 32px rgba(0, 0, 0, 0.12);
+            border-color: var(--platform-color);
+        }
+
+        .platform-icon {
+            font-size: 2.5rem;
+            margin-bottom: 1rem;
+        }
+
+        .platform-name {
+            font-size: 0.875rem;
+            color: #718096;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 0.75rem;
+        }
+
+        .platform-count {
+            font-size: 2.5rem;
+            font-weight: 900;
+            color: var(--platform-color);
+            margin-bottom: 0.5rem;
+        }
+
+        .platform-percentage {
+            font-size: 0.875rem;
+            color: #a0aec0;
+        }
+
+        /* Charts Section */
+        .charts-section {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+
+        .chart-card {
+            background: white;
+            border-radius: 12px;
+            padding: 1.75rem;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+        }
+
+        .chart-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 1.5rem;
+        }
+
+        .chart-header h3 {
+            font-size: 1.125rem;
+            font-weight: 700;
+            color: #1a202c;
+        }
+
+        .chart-content {
+            height: 320px;
+        }
+
+        canvas {
+            max-width: 100%;
+        }
+
+        /* Map Section */
+        .map-section {
+            background: white;
+            border-radius: 12px;
+            padding: 1.75rem;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+            margin-bottom: 2rem;
+        }
+
+        #complaintMap {
+            height: 450px;
+            border-radius: 8px;
+            margin-top: 1rem;
+        }
+
+        /* Ward Statistics */
+        .ward-stats {
+            background: white;
+            border-radius: 12px;
+            padding: 1.75rem;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+            margin-bottom: 2rem;
+        }
+
+        .ward-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 1rem;
+            margin-top: 1.5rem;
+        }
+
+        .ward-item {
+            background: #f7fafc;
+            border-radius: 8px;
+            padding: 1rem;
+            text-align: center;
+            border: 2px solid #e2e8f0;
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+
+        .ward-item:hover {
+            border-color: #667eea;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.2);
+        }
+
+        .ward-name {
+            font-size: 0.875rem;
+            font-weight: 700;
+            color: #1a202c;
+            margin-bottom: 0.5rem;
+        }
+
+        .ward-count {
+            font-size: 1.75rem;
+            font-weight: 900;
+            color: #667eea;
+        }
+
+        /* Modal */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.75);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal.show {
+            display: flex;
+        }
+
+        .modal-content {
+            background: white;
+            border-radius: 12px;
+            max-width: 1200px;
+            width: 90%;
+            max-height: 90vh;
+            overflow-y: auto;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+
+        .modal-header {
+            padding: 1.5rem 2rem;
+            border-bottom: 1px solid #e2e8f0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            background: white;
+            z-index: 10;
+        }
+
+        .modal-header h2 {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #1a202c;
+        }
+
+        .btn-close {
+            background: #f7fafc;
+            border: none;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 20px;
+            color: #718096;
+            transition: all 0.2s ease;
+        }
+
+        .btn-close:hover {
+            background: #e2e8f0;
+            color: #1a202c;
+        }
+
+        .modal-body {
+            padding: 2rem;
+        }
+
+        .complaint-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .complaint-table thead {
+            background: #f7fafc;
+        }
+
+        .complaint-table th {
+            padding: 1rem;
+            text-align: left;
+            font-size: 0.875rem;
+            font-weight: 700;
+            color: #4a5568;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            border-bottom: 2px solid #e2e8f0;
+        }
+
+        .complaint-table td {
+            padding: 1rem;
+            border-bottom: 1px solid #e2e8f0;
+            font-size: 0.875rem;
+            color: #2d3748;
+        }
+
+        .complaint-table tr:hover {
+            background: #f7fafc;
+        }
+
+        .status-badge {
+            padding: 0.25rem 0.75rem;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        .status-pending {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .status-resolved {
+            background: #d1fae5;
+            color: #065f46;
+        }
+
+        .status-rejected {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+
+        .priority-badge {
+            padding: 0.25rem 0.75rem;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: 700;
+        }
+
+        .priority-high {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+
+        .priority-medium {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .priority-low {
+            background: #dbeafe;
+            color: #1e40af;
+        }
+
+        /* Responsive */
+        @media (max-width: 1400px) {
+            .platform-grid,
+            .ward-grid {
+                grid-template-columns: repeat(3, 1fr);
+            }
+        }
+
+        @media (max-width: 1024px) {
+            .overview-grid,
+            .charts-section {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            .platform-grid,
+            .ward-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        @media (max-width: 768px) {
+            .overview-grid,
+            .platform-grid,
+            .charts-section,
+            .ward-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Header -->
+    <div class="header">
+        <div class="header-content">
+            <div class="logo-section">
+                <div class="logo">📞</div>
+                <div class="brand">
+                    <h1>Nagpur Complaint Dashboard</h1>
+                    <p>Multi-Channel Tracking System</p>
+                </div>
+            </div>
+            <div class="header-right">
+                <div class="demo-badge">🎬 DEMO MODE</div>
+                <div class="time-display" id="currentTime"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Container -->
+    <div class="container">
+        <!-- Page Title -->
+        <div class="page-title">
+            <h1>Nagpur <span class="highlight">Complaint Analytics</span></h1>
+            <p>Real-time multi-platform complaint monitoring and analysis</p>
+        </div>
+
+        <!-- Quick Insights -->
+        <div style="background: white; border-radius: 12px; padding: 1.5rem; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06); margin-bottom: 2rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                <h3 style="font-size: 1.125rem; font-weight: 700; color: #1a202c;">📊 Quick Insights</h3>
+                <span style="font-size: 0.75rem; color: #718096;">Updated: <span id="lastUpdated"></span></span>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.5rem;">
+                <div style="background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%); padding: 1rem; border-radius: 8px; border-left: 4px solid #0284c7;">
+                    <div style="font-size: 0.75rem; color: #0c4a6e; font-weight: 600; margin-bottom: 0.5rem;">MOST ACTIVE PLATFORM</div>
+                    <div style="font-size: 1.5rem; font-weight: 900; color: #0284c7;" id="topPlatform">-</div>
+                </div>
+                <div style="background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%); padding: 1rem; border-radius: 8px; border-left: 4px solid #f59e0b;">
+                    <div style="font-size: 0.75rem; color: #78350f; font-weight: 600; margin-bottom: 0.5rem;">TOP CATEGORY</div>
+                    <div style="font-size: 1.5rem; font-weight: 900; color: #f59e0b;" id="topCategory">-</div>
+                </div>
+                <div style="background: linear-gradient(135deg, #ddd6fe 0%, #c4b5fd 100%); padding: 1rem; border-radius: 8px; border-left: 4px solid #7c3aed;">
+                    <div style="font-size: 0.75rem; color: #4c1d95; font-weight: 600; margin-bottom: 0.5rem;">BUSIEST WARD</div>
+                    <div style="font-size: 1.5rem; font-weight: 900; color: #7c3aed;" id="topWard">-</div>
+                </div>
+                <div style="background: linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%); padding: 1rem; border-radius: 8px; border-left: 4px solid #10b981;">
+                    <div style="font-size: 0.75rem; color: #064e3b; font-weight: 600; margin-bottom: 0.5rem;">TODAY'S COMPLAINTS</div>
+                    <div style="font-size: 1.5rem; font-weight: 900; color: #10b981;" id="todayCount">-</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Overview Cards -->
+        <div class="overview-grid">
+            <div class="overview-card total" onclick="showAllComplaints()">
+                <div class="overview-label">Total Complaints</div>
+                <div class="overview-value" id="totalComplaints">0</div>
+                <div class="overview-footer">Last 30 days</div>
+            </div>
+            <div class="overview-card pending">
+                <div class="overview-label">Pending</div>
+                <div class="overview-value" id="pendingComplaints">0</div>
+                <div class="overview-footer">Awaiting action</div>
+            </div>
+            <div class="overview-card resolved">
+                <div class="overview-label">Resolved</div>
+                <div class="overview-value" id="resolvedComplaints">0</div>
+                <div class="overview-footer">Successfully closed</div>
+            </div>
+            <div class="overview-card rejected">
+                <div class="overview-label">Rejected</div>
+                <div class="overview-value" id="rejectedComplaints">0</div>
+                <div class="overview-footer">Invalid/Duplicate</div>
+            </div>
+        </div>
+
+        <!-- Platform Cards -->
+        <div class="platform-section">
+            <div class="section-header">
+                <h2>Complaints by Platform</h2>
+                <p>Multi-channel complaint source tracking</p>
+            </div>
+            <div class="platform-grid">
+                <div class="platform-card" style="--platform-color: #25D366;" onclick="showPlatformComplaints('WhatsApp')">
+                    <div class="platform-icon">💬</div>
+                    <div class="platform-name">WhatsApp</div>
+                    <div class="platform-count" id="whatsappCount">0</div>
+                    <div class="platform-percentage" id="whatsappPercent">0%</div>
+                </div>
+                <div class="platform-card" style="--platform-color: #0088cc;" onclick="showPlatformComplaints('Call')">
+                    <div class="platform-icon">📞</div>
+                    <div class="platform-name">Phone Call</div>
+                    <div class="platform-count" id="callCount">0</div>
+                    <div class="platform-percentage" id="callPercent">0%</div>
+                </div>
+                <div class="platform-card" style="--platform-color: #FF6B35;" onclick="showPlatformComplaints('Website')">
+                    <div class="platform-icon">🌐</div>
+                    <div class="platform-name">Website</div>
+                    <div class="platform-count" id="websiteCount">0</div>
+                    <div class="platform-percentage" id="websitePercent">0%</div>
+                </div>
+                <div class="platform-card" style="--platform-color: #667eea;" onclick="showPlatformComplaints('Mobile App')">
+                    <div class="platform-icon">📱</div>
+                    <div class="platform-name">Mobile App</div>
+                    <div class="platform-count" id="appCount">0</div>
+                    <div class="platform-percentage" id="appPercent">0%</div>
+                </div>
+                <div class="platform-card" style="--platform-color: #10b981;" onclick="showPlatformComplaints('SMS')">
+                    <div class="platform-icon">💬</div>
+                    <div class="platform-name">SMS</div>
+                    <div class="platform-count" id="smsCount">0</div>
+                    <div class="platform-percentage" id="smsPercent">0%</div>
+                </div>
+                <div class="platform-card" style="--platform-color: #1DA1F2;" onclick="showPlatformComplaints('Social Media')">
+                    <div class="platform-icon">📢</div>
+                    <div class="platform-name">Social Media</div>
+                    <div class="platform-count" id="socialCount">0</div>
+                    <div class="platform-percentage" id="socialPercent">0%</div>
+                </div>
+                <div class="platform-card" style="--platform-color: #ea580c;" onclick="showPlatformComplaints('Email')">
+                    <div class="platform-icon">📧</div>
+                    <div class="platform-name">Email</div>
+                    <div class="platform-count" id="emailCount">0</div>
+                    <div class="platform-percentage" id="emailPercent">0%</div>
+                </div>
+                <div class="platform-card" style="--platform-color: #8b5cf6;" onclick="showPlatformComplaints('Walk-in')">
+                    <div class="platform-icon">🚶</div>
+                    <div class="platform-name">Walk-in</div>
+                    <div class="platform-count" id="walkinCount">0</div>
+                    <div class="platform-percentage" id="walkinPercent">0%</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Charts -->
+        <div class="charts-section">
+            <div class="chart-card">
+                <div class="chart-header">
+                    <h3>📊 Complaint Trends (Last 7 Days)</h3>
+                </div>
+                <div class="chart-content">
+                    <canvas id="trendChart"></canvas>
+                </div>
+            </div>
+            <div class="chart-card">
+                <div class="chart-header">
+                    <h3>🎯 Category Distribution</h3>
+                </div>
+                <div class="chart-content">
+                    <canvas id="categoryChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Additional Stats -->
+        <div class="charts-section">
+            <div class="chart-card">
+                <div class="chart-header">
+                    <h3>⏱️ Response Time Analysis</h3>
+                </div>
+                <div style="padding: 1rem 0;">
+                    <div style="display: flex; justify-content: space-around; text-align: center;">
+                        <div>
+                            <div style="font-size: 2rem; font-weight: 900; color: #10b981;">2.4h</div>
+                            <div style="font-size: 0.875rem; color: #718096; margin-top: 0.5rem;">Avg Response</div>
+                        </div>
+                        <div>
+                            <div style="font-size: 2rem; font-weight: 900; color: #667eea;">18h</div>
+                            <div style="font-size: 0.875rem; color: #718096; margin-top: 0.5rem;">Avg Resolution</div>
+                        </div>
+                        <div>
+                            <div style="font-size: 2rem; font-weight: 900; color: #f59e0b;">89%</div>
+                            <div style="font-size: 0.875rem; color: #718096; margin-top: 0.5rem;">Resolution Rate</div>
+                        </div>
+                    </div>
+                    <div style="margin-top: 2rem;">
+                        <div style="font-size: 0.875rem; color: #718096; margin-bottom: 0.5rem;">Priority-wise Resolution Time</div>
+                        <div style="background: #f7fafc; padding: 1rem; border-radius: 8px;">
+                            <div style="display: flex; justify-content: space-between; margin-bottom: 0.75rem;">
+                                <span style="font-size: 0.875rem; color: #2d3748;">🔴 High Priority</span>
+                                <span style="font-weight: 700; color: #ef4444;">6 hours</span>
+                            </div>
+                            <div style="display: flex; justify-content: space-between; margin-bottom: 0.75rem;">
+                                <span style="font-size: 0.875rem; color: #2d3748;">🟡 Medium Priority</span>
+                                <span style="font-weight: 700; color: #f59e0b;">18 hours</span>
+                            </div>
+                            <div style="display: flex; justify-content: space-between;">
+                                <span style="font-size: 0.875rem; color: #2d3748;">🟢 Low Priority</span>
+                                <span style="font-weight: 700; color: #10b981;">48 hours</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="chart-card">
+                <div class="chart-header">
+                    <h3>📈 Peak Hours Analysis</h3>
+                </div>
+                <div style="padding: 1rem 0;">
+                    <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 1.5rem; border-radius: 8px; margin-bottom: 1rem;">
+                        <div style="font-size: 0.875rem; opacity: 0.9; margin-bottom: 0.5rem;">Most Active Time</div>
+                        <div style="font-size: 2.5rem; font-weight: 900;">10 AM - 2 PM</div>
+                        <div style="font-size: 0.875rem; opacity: 0.9; margin-top: 0.5rem;">45% of all complaints</div>
+                    </div>
+                    <div style="background: #f7fafc; padding: 1rem; border-radius: 8px;">
+                        <div style="font-size: 0.875rem; color: #718096; margin-bottom: 1rem;">Hourly Distribution</div>
+                        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem;">
+                            <div style="text-align: center;">
+                                <div style="font-weight: 700; color: #667eea; font-size: 1.25rem;">12%</div>
+                                <div style="font-size: 0.75rem; color: #718096;">6 AM - 10 AM</div>
+                            </div>
+                            <div style="text-align: center;">
+                                <div style="font-weight: 700; color: #667eea; font-size: 1.25rem;">45%</div>
+                                <div style="font-size: 0.75rem; color: #718096;">10 AM - 2 PM</div>
+                            </div>
+                            <div style="text-align: center;">
+                                <div style="font-weight: 700; color: #667eea; font-size: 1.25rem;">28%</div>
+                                <div style="font-size: 0.75rem; color: #718096;">2 PM - 6 PM</div>
+                            </div>
+                            <div style="text-align: center;">
+                                <div style="font-weight: 700; color: #667eea; font-size: 1.25rem;">10%</div>
+                                <div style="font-size: 0.75rem; color: #718096;">6 PM - 10 PM</div>
+                            </div>
+                            <div style="text-align: center;">
+                                <div style="font-weight: 700; color: #667eea; font-size: 1.25rem;">3%</div>
+                                <div style="font-size: 0.75rem; color: #718096;">10 PM - 2 AM</div>
+                            </div>
+                            <div style="text-align: center;">
+                                <div style="font-weight: 700; color: #667eea; font-size: 1.25rem;">2%</div>
+                                <div style="font-size: 0.75rem; color: #718096;">2 AM - 6 AM</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Map Section -->
+        <div class="map-section">
+            <div class="chart-header">
+                <h3>🗺️ Complaint Heatmap - Nagpur</h3>
+            </div>
+            <div style="display: flex; gap: 1rem; margin: 1rem 0; flex-wrap: wrap;">
+                <div style="display: flex; align-items: center; gap: 0.5rem;">
+                    <div style="width: 16px; height: 16px; background: #f59e0b; border-radius: 50%; border: 2px solid white;"></div>
+                    <span style="font-size: 0.875rem; color: #718096;">Pending</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 0.5rem;">
+                    <div style="width: 16px; height: 16px; background: #10b981; border-radius: 50%; border: 2px solid white;"></div>
+                    <span style="font-size: 0.875rem; color: #718096;">Resolved</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 0.5rem;">
+                    <div style="width: 16px; height: 16px; background: #ef4444; border-radius: 50%; border: 2px solid white;"></div>
+                    <span style="font-size: 0.875rem; color: #718096;">Rejected</span>
+                </div>
+            </div>
+            <div id="complaintMap"></div>
+        </div>
+
+        <!-- Ward Statistics -->
+        <div class="ward-stats">
+            <div class="chart-header">
+                <h3>📍 Ward-wise Distribution</h3>
+                <p style="font-size: 0.875rem; color: #718096;">Nagpur Municipal Corporation - 10 Wards</p>
+            </div>
+            <div class="ward-grid" id="wardGrid"></div>
+        </div>
+    </div>
+
+    <!-- Modal -->
+    <div id="complaintModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="modalTitle">Complaints</h2>
+                <button class="btn-close" onclick="closeModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <table class="complaint-table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Date</th>
+                            <th>Platform</th>
+                            <th>Category</th>
+                            <th>Location</th>
+                            <th>Ward</th>
+                            <th>Priority</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="complaintTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script>
+        // Demo Data for Nagpur
+        const nagpurWards = ['Dharampeth', 'Sadar', 'Hanuman Nagar', 'Dhantoli', 'Nehru Nagar', 
+                             'Gandhibagh', 'Lakadganj', 'Ashi Nagar', 'Mangalwari', 'Pratap Nagar'];
+        
+        const platforms = ['WhatsApp', 'Call', 'Website', 'Mobile App', 'SMS', 'Social Media', 'Email', 'Walk-in'];
+        
+        const categories = ['Garbage Collection', 'Street Light', 'Road Repair', 'Water Supply', 
+                           'Drainage', 'Illegal Dumping', 'Tree Cutting', 'Others'];
+        
+        const locations = [
+            'Sitabuldi', 'Civil Lines', 'Ramdaspeth', 'Mahal', 'Dhantoli', 'Pratap Nagar',
+            'Dharampeth', 'Laxmi Nagar', 'Bajaj Nagar', 'Medical Square', 'Gandhibagh',
+            'Cotton Market', 'Itwari', 'Kalamna Market', 'Manewada Ring Road', 'Seminary Hills'
+        ];
+
+        let complaints = [];
+        let map = null;
+        let trendChart = null;
+        let categoryChart = null;
+
+        // Generate Demo Complaints
+        function generateDemoData() {
+            complaints = [];
+            const total = 487; // Total complaints
+            
+            for (let i = 1; i <= total; i++) {
+                const platform = platforms[Math.floor(Math.random() * platforms.length)];
+                const category = categories[Math.floor(Math.random() * categories.length)];
+                const ward = nagpurWards[Math.floor(Math.random() * nagpurWards.length)];
+                const location = locations[Math.floor(Math.random() * locations.length)];
+                const daysAgo = Math.floor(Math.random() * 30);
+                const date = new Date();
+                date.setDate(date.getDate() - daysAgo);
+                
+                const statuses = ['Pending', 'Resolved', 'Rejected'];
+                const statusWeights = [0.4, 0.5, 0.1]; // 40% pending, 50% resolved, 10% rejected
+                const status = weightedRandom(statuses, statusWeights);
+                
+                const priorities = ['High', 'Medium', 'Low'];
+                const priority = priorities[Math.floor(Math.random() * priorities.length)];
+                
+                // Nagpur coordinates with some variation
+                const baseLat = 21.1458;
+                const baseLng = 79.0882;
+                const lat = baseLat + (Math.random() - 0.5) * 0.2;
+                const lng = baseLng + (Math.random() - 0.5) * 0.2;
+                
+                complaints.push({
+                    id: `NGP${String(i).padStart(4, '0')}`,
+                    date: date,
+                    platform: platform,
+                    category: category,
+                    ward: ward,
+                    location: location,
+                    priority: priority,
+                    status: status,
+                    latitude: lat,
+                    longitude: lng,
+                    description: `${category} issue reported in ${location}`
+                });
+            }
+        }
+
+        function weightedRandom(items, weights) {
+            const totalWeight = weights.reduce((a, b) => a + b, 0);
+            let random = Math.random() * totalWeight;
+            
+            for (let i = 0; i < items.length; i++) {
+                random -= weights[i];
+                if (random <= 0) return items[i];
+            }
+            return items[items.length - 1];
+        }
+
+        // Update Dashboard
+        function updateDashboard() {
+            const total = complaints.length;
+            const pending = complaints.filter(c => c.status === 'Pending').length;
+            const resolved = complaints.filter(c => c.status === 'Resolved').length;
+            const rejected = complaints.filter(c => c.status === 'Rejected').length;
+            
+            animateValue('totalComplaints', total);
+            animateValue('pendingComplaints', pending);
+            animateValue('resolvedComplaints', resolved);
+            animateValue('rejectedComplaints', rejected);
+            
+            updatePlatformCounts();
+            updateWardStats();
+            updateQuickInsights();
+            updateCharts();
+        }
+
+        function updateQuickInsights() {
+            // Most active platform
+            const platformCounts = {};
+            platforms.forEach(platform => {
+                platformCounts[platform] = complaints.filter(c => c.platform === platform).length;
+            });
+            const topPlatform = Object.keys(platformCounts).reduce((a, b) => 
+                platformCounts[a] > platformCounts[b] ? a : b
+            );
+            document.getElementById('topPlatform').textContent = topPlatform;
+            
+            // Top category
+            const categoryCounts = {};
+            categories.forEach(category => {
+                categoryCounts[category] = complaints.filter(c => c.category === category).length;
+            });
+            const topCategory = Object.keys(categoryCounts).reduce((a, b) => 
+                categoryCounts[a] > categoryCounts[b] ? a : b
+            );
+            document.getElementById('topCategory').textContent = topCategory;
+            
+            // Busiest ward
+            const wardCounts = {};
+            nagpurWards.forEach(ward => {
+                wardCounts[ward] = complaints.filter(c => c.ward === ward).length;
+            });
+            const topWard = Object.keys(wardCounts).reduce((a, b) => 
+                wardCounts[a] > wardCounts[b] ? a : b
+            );
+            document.getElementById('topWard').textContent = topWard;
+            
+            // Today's complaints
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const todayCount = complaints.filter(c => {
+                const complaintDate = new Date(c.date);
+                complaintDate.setHours(0, 0, 0, 0);
+                return complaintDate.getTime() === today.getTime();
+            }).length;
+            document.getElementById('todayCount').textContent = todayCount;
+            
+            // Last updated
+            const now = new Date();
+            document.getElementById('lastUpdated').textContent = now.toLocaleString('en-US', {
+                month: 'short',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+        }
+
+        function animateValue(id, target) {
+            const element = document.getElementById(id);
+            const duration = 1500;
+            const start = 0;
+            const increment = target / (duration / 16);
+            let current = start;
+            
+            const timer = setInterval(() => {
+                current += increment;
+                if (current >= target) {
+                    current = target;
+                    clearInterval(timer);
+                }
+                element.textContent = Math.round(current);
+            }, 16);
+        }
+
+        function updatePlatformCounts() {
+            const total = complaints.length;
+            platforms.forEach(platform => {
+                const count = complaints.filter(c => c.platform === platform).length;
+                const percentage = ((count / total) * 100).toFixed(1);
+                
+                const platformKey = platform.toLowerCase().replace(/[^a-z]/g, '');
+                const countEl = document.getElementById(`${platformKey}Count`);
+                const percentEl = document.getElementById(`${platformKey}Percent`);
+                
+                if (countEl) animateValue(countEl.id, count);
+                if (percentEl) setTimeout(() => percentEl.textContent = `${percentage}%`, 1000);
+            });
+        }
+
+        function updateWardStats() {
+            const wardGrid = document.getElementById('wardGrid');
+            wardGrid.innerHTML = nagpurWards.map(ward => {
+                const count = complaints.filter(c => c.ward === ward).length;
+                return `
+                    <div class="ward-item" onclick="showWardComplaints('${ward}')">
+                        <div class="ward-name">${ward}</div>
+                        <div class="ward-count">${count}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Initialize Map
+        function initMap() {
+            map = L.map('complaintMap').setView([21.1458, 79.0882], 12);
+            
+            // Add tile layer
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors',
+                maxZoom: 18
+            }).addTo(map);
+            
+            // Add markers for each complaint
+            complaints.forEach(complaint => {
+                const color = complaint.status === 'Pending' ? '#f59e0b' :
+                             complaint.status === 'Resolved' ? '#10b981' : '#ef4444';
+                
+                const priorityIcon = complaint.priority === 'High' ? '🔴' :
+                                    complaint.priority === 'Medium' ? '🟡' : '🟢';
+                
+                const marker = L.circleMarker([complaint.latitude, complaint.longitude], {
+                    radius: complaint.priority === 'High' ? 8 : 6,
+                    fillColor: color,
+                    color: '#fff',
+                    weight: 2,
+                    opacity: 1,
+                    fillOpacity: 0.8
+                }).addTo(map);
+                
+                // Enhanced popup with more details
+                marker.bindPopup(`
+                    <div style="font-family: 'Inter', sans-serif; min-width: 200px;">
+                        <div style="font-weight: 700; font-size: 14px; color: ${color}; margin-bottom: 8px;">
+                            ${complaint.id}
+                        </div>
+                        <div style="font-size: 13px; margin-bottom: 4px;">
+                            <strong>Category:</strong> ${complaint.category}
+                        </div>
+                        <div style="font-size: 13px; margin-bottom: 4px;">
+                            <strong>Location:</strong> ${complaint.location}
+                        </div>
+                        <div style="font-size: 13px; margin-bottom: 4px;">
+                            <strong>Ward:</strong> ${complaint.ward}
+                        </div>
+                        <div style="font-size: 13px; margin-bottom: 4px;">
+                            <strong>Platform:</strong> ${complaint.platform}
+                        </div>
+                        <div style="font-size: 13px; margin-bottom: 4px;">
+                            <strong>Date:</strong> ${complaint.date.toLocaleDateString()}
+                        </div>
+                        <div style="display: flex; gap: 8px; margin-top: 8px;">
+                            <span style="background: ${color}; color: white; padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: 700;">
+                                ${complaint.status}
+                            </span>
+                            <span style="background: #e2e8f0; color: #2d3748; padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: 700;">
+                                ${priorityIcon} ${complaint.priority}
+                            </span>
+                        </div>
+                    </div>
+                `, {
+                    maxWidth: 300
+                });
+                
+                // Add hover effect
+                marker.on('mouseover', function() {
+                    this.setStyle({
+                        radius: this.options.radius * 1.5,
+                        weight: 3
+                    });
+                });
+                
+                marker.on('mouseout', function() {
+                    this.setStyle({
+                        radius: complaint.priority === 'High' ? 8 : 6,
+                        weight: 2
+                    });
+                });
+            });
+            
+            // Add ward boundaries as example (simplified)
+            const wardCenters = {
+                'Dharampeth': [21.1458, 79.0882],
+                'Sadar': [21.1500, 79.1000],
+                'Hanuman Nagar': [21.1300, 79.0700],
+                'Dhantoli': [21.1400, 79.0950],
+                'Nehru Nagar': [21.1550, 79.0800],
+                'Gandhibagh': [21.1380, 79.0820],
+                'Lakadganj': [21.1420, 79.0900],
+                'Ashi Nagar': [21.1480, 79.0750],
+                'Mangalwari': [21.1350, 79.0880],
+                'Pratap Nagar': [21.1520, 79.0920]
+            };
+            
+            // Add ward labels
+            Object.keys(wardCenters).forEach(wardName => {
+                const coords = wardCenters[wardName];
+                const count = complaints.filter(c => c.ward === wardName).length;
+                
+                L.marker(coords, {
+                    icon: L.divIcon({
+                        className: 'ward-label',
+                        html: `<div style="background: rgba(255,255,255,0.9); padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; border: 2px solid #667eea; white-space: nowrap;">
+                            ${wardName}: ${count}
+                        </div>`,
+                        iconSize: [100, 20]
+                    })
+                }).addTo(map);
+            });
+        }
+
+        // Initialize Charts
+        function initCharts() {
+            // Trend Chart - Last 7 Days
+            const ctx1 = document.getElementById('trendChart').getContext('2d');
+            const last7Days = [];
+            const trendData = [];
+            
+            for (let i = 6; i >= 0; i--) {
+                const date = new Date();
+                date.setDate(date.getDate() - i);
+                last7Days.push(date.toLocaleDateString('en-US', { weekday: 'short' }));
+                
+                // Count complaints for this day
+                const dayComplaints = complaints.filter(c => {
+                    const diffDays = Math.floor((new Date() - c.date) / (1000 * 60 * 60 * 24));
+                    return diffDays === i;
+                }).length;
+                
+                trendData.push(dayComplaints);
+            }
+            
+            trendChart = new Chart(ctx1, {
+                type: 'line',
+                data: {
+                    labels: last7Days,
+                    datasets: [{
+                        label: 'Complaints Received',
+                        data: trendData,
+                        borderColor: '#667eea',
+                        backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                        tension: 0.4,
+                        fill: true,
+                        borderWidth: 3,
+                        pointRadius: 5,
+                        pointBackgroundColor: '#667eea',
+                        pointBorderColor: '#fff',
+                        pointBorderWidth: 2,
+                        pointHoverRadius: 7
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { 
+                            display: true,
+                            position: 'top',
+                            labels: {
+                                font: { size: 12, weight: '600' },
+                                padding: 15
+                            }
+                        },
+                        tooltip: {
+                            backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                            padding: 12,
+                            titleFont: { size: 14, weight: '700' },
+                            bodyFont: { size: 13 },
+                            displayColors: false
+                        }
+                    },
+                    scales: {
+                        y: { 
+                            beginAtZero: true,
+                            ticks: {
+                                font: { size: 11 },
+                                color: '#718096'
+                            },
+                            grid: {
+                                color: '#e2e8f0',
+                                drawBorder: false
+                            }
+                        },
+                        x: {
+                            ticks: {
+                                font: { size: 11, weight: '600' },
+                                color: '#718096'
+                            },
+                            grid: {
+                                display: false
+                            }
+                        }
+                    }
+                }
+            });
+            
+            // Category Chart - Doughnut with actual data
+            const ctx2 = document.getElementById('categoryChart').getContext('2d');
+            const categoryData = categories.map(cat => 
+                complaints.filter(c => c.category === cat).length
+            );
+            
+            categoryChart = new Chart(ctx2, {
+                type: 'doughnut',
+                data: {
+                    labels: categories,
+                    datasets: [{
+                        data: categoryData,
+                        backgroundColor: [
+                            '#667eea', // Garbage Collection
+                            '#f59e0b', // Street Light
+                            '#10b981', // Road Repair
+                            '#ef4444', // Water Supply
+                            '#8b5cf6', // Drainage
+                            '#ec4899', // Illegal Dumping
+                            '#06b6d4', // Tree Cutting
+                            '#84cc16'  // Others
+                        ],
+                        borderWidth: 2,
+                        borderColor: '#fff',
+                        hoverOffset: 10
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { 
+                            position: 'right',
+                            labels: {
+                                font: { size: 12, weight: '600' },
+                                padding: 15,
+                                generateLabels: function(chart) {
+                                    const data = chart.data;
+                                    return data.labels.map((label, i) => {
+                                        const value = data.datasets[0].data[i];
+                                        const total = data.datasets[0].data.reduce((a, b) => a + b, 0);
+                                        const percentage = ((value / total) * 100).toFixed(1);
+                                        return {
+                                            text: `${label} (${value} - ${percentage}%)`,
+                                            fillStyle: data.datasets[0].backgroundColor[i],
+                                            hidden: false,
+                                            index: i
+                                        };
+                                    });
+                                }
+                            }
+                        },
+                        tooltip: {
+                            backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                            padding: 12,
+                            titleFont: { size: 14, weight: '700' },
+                            bodyFont: { size: 13 },
+                            callbacks: {
+                                label: function(context) {
+                                    const label = context.label || '';
+                                    const value = context.parsed;
+                                    const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                    const percentage = ((value / total) * 100).toFixed(1);
+                                    return `${label}: ${value} (${percentage}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateCharts() {
+            // Charts are already initialized with data
+        }
+
+        // Modal Functions
+        function showAllComplaints() {
+            document.getElementById('modalTitle').textContent = `All Complaints (${complaints.length})`;
+            displayComplaints(complaints);
+        }
+
+        function showPlatformComplaints(platform) {
+            const filtered = complaints.filter(c => c.platform === platform);
+            document.getElementById('modalTitle').textContent = `${platform} Complaints (${filtered.length})`;
+            displayComplaints(filtered);
+        }
+
+        function showWardComplaints(ward) {
+            const filtered = complaints.filter(c => c.ward === ward);
+            document.getElementById('modalTitle').textContent = `${ward} Complaints (${filtered.length})`;
+            displayComplaints(filtered);
+        }
+
+        function displayComplaints(data) {
+            const tbody = document.getElementById('complaintTableBody');
+            tbody.innerHTML = data.map(c => `
+                <tr>
+                    <td><strong>${c.id}</strong></td>
+                    <td>${c.date.toLocaleDateString()}</td>
+                    <td>${c.platform}</td>
+                    <td>${c.category}</td>
+                    <td>${c.location}</td>
+                    <td>${c.ward}</td>
+                    <td><span class="priority-badge priority-${c.priority.toLowerCase()}">${c.priority}</span></td>
+                    <td><span class="status-badge status-${c.status.toLowerCase()}">${c.status}</span></td>
+                </tr>
+            `).join('');
+            
+            document.getElementById('complaintModal').classList.add('show');
+        }
+
+        function closeModal() {
+            document.getElementById('complaintModal').classList.remove('show');
+        }
+
+        // Update Time
+        function updateTime() {
+            const now = new Date();
+            document.getElementById('currentTime').textContent = 
+                now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+        }
+
+        // Initialize
+        generateDemoData();
+        updateDashboard();
+        initMap();
+        initCharts();
+        updateTime();
+        setInterval(updateTime, 1000);
+    </script>
+</body>
+</html>
